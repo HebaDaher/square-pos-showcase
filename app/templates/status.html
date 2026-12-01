@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}Status{% endblock %}
+{% block body %}
+{% set failing = shops|selectattr('last_error')|list %}
+{% set last = runs[0] if runs else None %}
+<div class="page-head"><h1>Status</h1></div>
+<p class="sub">Whether sales are being collected and saved.</p>
+
+<section class="kpis" aria-label="Summary">
+  <div class="kpi"><div class="k">Live check</div><div class="v" style="font-size:18px">{% if live.enabled and live.running %}<span class="st ok live">Running</span>{% else %}<span class="st warn">Not running</span>{% endif %}</div>
+    <div class="d">{% if live.last_check_uae %}Checked {{ live.last_check_uae }} UAE{% else %}&nbsp;{% endif %}</div></div>
+  <div class="kpi"><div class="k">Shops</div><div class="v" style="font-size:18px">{% if failing %}<span class="st bad">{{ failing|length }} failing</span>{% else %}<span class="st ok">All OK</span>{% endif %}</div>
+    <div class="d">{{ shops|length }} shop(s)</div></div>
+  <div class="kpi"><div class="k">Last full collection</div><div class="v" style="font-size:18px">{% if not last %}<span class="st off">None yet</span>{% elif last.status == 'ok' %}<span class="st ok">OK</span>{% elif last.status == 'error' %}<span class="st bad">Problem</span>{% else %}<span class="st warn">{{ last.status|capitalize }}</span>{% endif %}</div>
+    <div class="d">{{ last.finished_at|local if last and last.finished_at else '&nbsp;'|safe }}</div></div>
+  {% if show_backup %}
+  <div class="kpi"><div class="k">Backup</div><div class="v" style="font-size:18px">
+    {% if backup_state.status == 'disabled' %}<span class="st warn">Off</span>{% elif backup_state.message and backup_state.message.startswith('Last backup FAILED') %}<span class="st bad">Failed</span>{% else %}<span class="st ok">OK</span>{% endif %}</div>
+    <div class="d">{{ backup_state.last_backup|local if backup_state.last_backup else '&nbsp;'|safe }}</div></div>
+  <div class="kpi"><div class="k">Restore check</div><div class="v" style="font-size:18px">
+    {% if backup_state.restore_check_ok %}<span class="st ok">OK</span>{% elif backup_state.restore_check_at %}<span class="st bad">Failed</span>{% else %}<span class="st off">Not run yet</span>{% endif %}</div>
+    <div class="d">{{ backup_state.restore_check_at|local if backup_state.restore_check_at else 'Runs once a day' }}</div></div>
+  {% endif %}
+</section>
+
+<section class="surface block" aria-labelledby="col-h">
+  <div class="block-head"><h2 id="col-h">Collection by shop</h2></div>
+  {% if shops %}
+  <div class="tablewrap"><table class="stack">
+  <thead><tr><th scope="col">Shop</th><th scope="col">Status</th><th scope="col">Last successful sync</th><th scope="col">What happened · what to do</th></tr></thead>
+  <tbody>
+  {% for s in shops|sort(attribute='in_reports', reverse=true) %}
+  <tr><td class="first">{{ s.display_name }}{% if not s.in_reports %} <span class="tag">Hidden</span>{% endif %}<span class="sub2">{{ s.account_name }}</span></td>
+  <td data-label="Status">{% if s.status == 'disconnected' %}<span class="st off">Disconnected</span>{% elif s.last_error %}<span class="st bad">Failed</span>{% elif s.last_success_at %}<span class="st ok">Synced</span>{% else %}<span class="st warn">Waiting for first sync</span>{% endif %}</td>
+  <td data-label="Last successful sync" class="muted">{{ s.last_success_at|local }}</td>
+  <td data-label="What to do" class="wrap">{% if s.last_error %}<div class="err">{{ s.last_error }}</div>{% endif %}{% set n = next_step(s) %}{% if n %}<div class="next">{{ n }}</div>{% elif not s.last_error %}<span class="faint">—</span>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty">No shops yet. <a href="{{ url_for('accounts') }}">Connect a Square account</a>.</div>{% endif %}
+</section>
+
+
+{% endblock %}

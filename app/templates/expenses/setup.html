@@ -1,0 +1,38 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Expense setup{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Expense setup</h1></div>
+{{ nav(role) }}
+<section class="surface block"><div class="block-head"><h2>Before going live</h2></div><div style="padding:14px">
+  {% for name, ok, detail in checks %}<div>{% if ok %}<span class="st ok">{{ name }}</span>{% else %}<span class="st bad">{{ name }}</span> <span class="muted">{{ detail }}</span>{% endif %}</div>{% endfor %}
+</div></section>
+<section class="surface block"><div class="block-head"><h2>Companies and branches</h2></div><div style="padding:14px">
+  <p class="help">Add each legal company first. Then choose which company each Square shop belongs to: a Square account alone doesn't show the legal company.</p>
+  <div class="tablewrap" style="margin-top:12px"><table class="stack"><thead><tr><th scope="col">Company</th><th scope="col">Branches</th></tr></thead><tbody>
+  {% for c in companies %}<tr><td class="first">{{ c.name }}</td><td data-label="Branches">{% for b in all_branches.values() if b.company_id == c.id %}{{ b.name }}{{ ', ' if not loop.last }}{% else %}<span class="muted">none yet</span>{% endfor %}</td></tr>{% else %}<tr><td colspan="2" class="empty">No companies yet.</td></tr>{% endfor %}
+  </tbody></table></div>
+  <form method="post" class="inline-fields" style="margin-top:12px;gap:8px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="company">
+    <input name="name" placeholder="New company name" aria-label="New company name" required><button class="btn sm">Add company</button></form>
+  {% if companies %}<form method="post" class="inline-fields" style="margin-top:8px;gap:8px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="branch">
+    <select name="company_id" aria-label="Company">{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <input name="name" placeholder="New branch name" aria-label="New branch name" required><button class="btn sm">Add branch</button></form>{% endif %}
+  {% if to_place and companies %}<form method="post" style="margin-top:16px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="import">
+    <h3>Square shops not set up as branches yet</h3>
+    <div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Make a branch</th><th scope="col">Square shop</th><th scope="col">Belongs to company</th></tr></thead><tbody>
+    {% for s in to_place %}<tr><td class="first"><label class="check"><input type="checkbox" name="shop" value="{{ s.id }}"> <span class="visually-hidden">{{ s.display_name }}</span></label></td>
+      <td data-label="Shop">{{ s.display_name }} <span class="muted">({{ s.account_name }})</span></td>
+      <td data-label="Company"><select name="company_{{ s.id }}" aria-label="Company for {{ s.display_name }}"><option value="">Choose…</option>{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></td></tr>{% endfor %}
+    </tbody></table></div>
+    <button class="btn primary" style="margin-top:8px">Create the ticked branches</button></form>
+  {% elif to_place %}<p class="help" style="margin-top:12px">{{ to_place|length }} Square shop(s) can become branches once you add a company.</p>{% endif %}
+</div></section>
+<section class="surface block"><div class="block-head"><h2>VAT</h2></div><div style="padding:14px">
+  <form method="post" class="inline-fields" style="gap:8px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="vat">
+    <label>Default rate for standard-rated purchases <input name="rate" value="{{ vat_bp / 100 }}" style="width:70px"> %</label><button class="btn sm">Save</button></form>
+  <p class="help">Used only as an estimate when the VAT isn't typed in. The accountant records the actual VAT shown on each invoice when reviewing it.</p></div></section>
+<section class="surface block"><div class="block-head"><h2>Categories</h2></div><div style="padding:14px">
+  <p>{% for c in all_categories.values() %}<span class="tag">{{ c.name }}{% if c.restricted %} · payroll{% endif %}</span> {% endfor %}</p>
+  <form method="post" class="inline-fields" style="gap:8px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="category">
+    <input name="name" placeholder="New category" aria-label="New category" required><label class="check"><input type="checkbox" name="restricted" value="1"> Payroll (restricted)</label><button class="btn sm">Add category</button></form>
+  <p class="help">Payroll categories are only visible to you and the people you give payroll access.</p>
+</div></section>
+{% endblock %}

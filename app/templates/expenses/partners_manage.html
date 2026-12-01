@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Manage partners{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Manage partners</h1><div class="actions"><a class="btn sm" href="{{ url_for('expenses.partners', company=company.id) }}">Back to partner accounts</a></div></div>
+{{ nav(role) }}
+<p class="sub">Owner only. Withdrawals, management pay and agreed balances are never changed here. A partner who has any of them can be archived but not deleted.</p>
+<form method="get" class="inline-fields" style="gap:8px;margin-bottom:12px"><select name="company" aria-label="Company">{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if c.id == company.id }}>{{ c.name }}</option>{% endfor %}</select><button class="btn sm">Show</button></form>
+{% if review %}<div class="flash error" role="alert"><span>⚠</span><span><strong>Needs fixing:</strong> {{ review|join(' ') }}</span></div>{% endif %}
+{% if changed %}<div class="flash info" role="status"><span>ℹ</span><span>The setup changed on {{ changed.at|local }} after the last agreed figures. Balances show “Awaiting reconciliation” until you record the agreed figures on the partner accounts page.</span></div>{% endif %}
+<section class="surface block"><div class="block-head"><h2>{{ company.name }}: partners</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Partner</th><th scope="col" class="n">Share</th><th scope="col">Status</th><th scope="col">Records</th><th scope="col">Correct the name</th><th scope="col"></th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="first">{{ r.p.name }}</td><td class="n" data-label="Share">{{ r.p.share_bp / 100 }}%</td>
+<td data-label="Status">{% if r.p.archived_at %}<span class="tag">archived</span>{% else %}active{% endif %}</td>
+<td data-label="Records">{{ r.use.moves }} withdrawal(s)/payment(s), in {{ r.use.reconciliations }} agreed figure set(s)</td>
+<td data-label="Name"><form method="post" class="inline-fields" style="gap:6px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="rename"><input type="hidden" name="company_id" value="{{ company.id }}"><input type="hidden" name="partner_id" value="{{ r.p.id }}">
+  <input name="name" value="{{ r.p.name }}" aria-label="Name" required><button class="btn sm">Save name</button></form></td>
+<td data-label="">{% if r.use.unused %}<form method="post" class="inline-fields" style="gap:6px" data-confirm="Delete this entry? Only for an entry created by mistake."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="delete"><input type="hidden" name="company_id" value="{{ company.id }}"><input type="hidden" name="partner_id" value="{{ r.p.id }}">
+  <input name="reason" placeholder="Why (created by mistake...)" required aria-label="Reason"><button class="btn sm danger">Delete entry</button></form>{% else %}<span class="muted">Has records: archive instead</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No partners yet.</td></tr>{% endfor %}</tbody></table></div></section>
+
+{% set active = rows|rejectattr('p.archived_at')|list %}
+{% if active %}
+<form class="surface rows" method="post" aria-label="Change the split"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="shares"><input type="hidden" name="company_id" value="{{ company.id }}">
+  <div class="row"><div class="label"><h3>Change the split or archive a partner</h3><p>You see the proposed split before anything is saved. Figures already agreed keep the split they were agreed with.</p></div><div>
+  {% for r in active %}{% set pr = proposal.rows|selectattr('p.id', 'equalto', r.p.id)|first if proposal else none %}
+    <div class="inline-fields" style="gap:8px;margin-bottom:6px"><strong style="min-width:140px">{{ r.p.name }}</strong>
+      <label>Share % <input name="share_{{ r.p.id }}" inputmode="decimal" value="{{ (pr.new_bp / 100) if pr else (r.p.share_bp / 100) }}" style="width:80px"></label>
+      <label class="check"><input type="checkbox" name="archive_{{ r.p.id }}" value="1" {{ 'checked' if pr and pr.archive }}> Archive</label></div>{% endfor %}
+    <div class="inline-fields" style="gap:8px;margin-top:8px"><label>Takes effect on <input type="date" name="effective_date" value="{{ proposal.effective if proposal else '' }}" required></label>
+      <label style="flex:1 1 260px">Reason <input name="reason" value="{{ proposal.reason if proposal else '' }}" required style="width:100%"></label></div></div></div>
+  {% if proposal %}<div class="row"><div class="label"><h3>Proposed split</h3></div><div>
+    <div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Partner</th><th scope="col" class="n">Now</th><th scope="col" class="n">Proposed</th><th scope="col"></th></tr></thead><tbody>
+    {% for r in proposal.rows %}<tr><td class="first">{{ r.p.name }}</td><td class="n" data-label="Now">{{ r.old_bp / 100 }}%</td><td class="n" data-label="Proposed">{{ r.new_bp / 100 }}%</td><td data-label="">{{ 'archived' if r.archive }}</td></tr>{% endfor %}
+    <tr><td class="first"><strong>Total of active partners</strong></td><td></td><td class="n"><strong>{{ proposal.total_bp / 100 }}%</strong></td><td></td></tr></tbody></table></div>
+    {% if proposal.agreed_as_of %}<p class="muted">Figures agreed up to {{ proposal.agreed_as_of }} stay exactly as agreed.</p>{% endif %}
+    {% for p in proposal.problems %}<p class="flash error"><span>⚠</span><span>{{ p }}</span></p>{% endfor %}</div></div>{% endif %}
+  <div class="actions-row"><button class="btn" name="preview" value="1">Show the proposed split</button>
+    {% if proposal and not proposal.problems %}<button class="btn primary" name="confirm" value="1">Confirm and save</button>{% endif %}</div></form>
+{% endif %}
+
+<section class="surface block"><div class="block-head"><h2>Changes to this company's partners</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Takes effect</th><th scope="col">Reason</th><th scope="col">Details</th></tr></thead><tbody>
+{% for l in log %}<tr><td class="first">{{ l.at|local }}</td><td data-label="Who">{{ l.email }}</td><td data-label="What">{{ l.kind }}</td><td data-label="Takes effect">{{ l.effective_date or '' }}</td><td data-label="Reason" class="wrap">{{ l.reason }}</td><td data-label="Details" class="wrap muted">{{ l.before }} → {{ l.after }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No changes yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

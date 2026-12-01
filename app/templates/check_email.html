@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block title %}Check your email{% endblock %}
+{% block body %}
+<div class="panel narrow">
+  <h1>📧 Check your email</h1>
+  {% if reset %}
+  <p>If <strong>{{ email }}</strong> has an account, we've sent it a link to choose a new password. The link works for 60 minutes.</p>
+  {% else %}
+  <p>We sent a link to <strong>{{ email }}</strong>. Click it to confirm your email and choose your password. The link works for 48 hours.</p>
+  <form method="post" action="{{ url_for('resend_verification') }}">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="email" value="{{ email }}">
+    <button class="btn">Send it again</button></form>
+  {% endif %}
+  <p class="help">Can't find it? Look in your Spam or Junk folder.</p>
+</div>
+{% endblock %}

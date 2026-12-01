@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}New password{% endblock %}
+{% block body %}
+<div class="panel narrow">
+  <h1>{{ 'Choose your password' if verify else 'Choose a new password' }}</h1>
+  {% if email %}<p class="sub">For <strong>{{ email }}</strong>. This is the password for this website — <strong>not</strong> your Square password.</p>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>New password (at least 8 characters) <input type="password" name="password" required minlength="8" autocomplete="new-password" autofocus></label>
+    <label>Type it again <input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+    <p><button class="btn primary big wide">{{ 'Create my account' if verify else 'Save new password' }}</button></p>
+  </form>
+</div>
+{% endblock %}

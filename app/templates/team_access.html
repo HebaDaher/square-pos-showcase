@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block title %}Edit role and branches{% endblock %}
+{% from "_expense_access.html" import role_choices, extra_choices, no_branches %}
+{% block body %}
+<div class="page-head"><h1>Edit role and branches</h1><a class="btn" href="{{ url_for('team') }}">Back to Team</a></div>
+<p class="sub">{{ m.email }} · Now: <strong>{{ summary }}</strong></p>
+
+<section class="surface rows" aria-labelledby="sales-h">
+  <div class="row"><div class="label"><h3 id="sales-h">Sales shops</h3><p>Not changed here. Change them on the Team page.</p></div>
+    <div>{% if m.sales_access and sales_shops %}{{ sales_shops|join(', ') }}{% else %}<span class="muted">No sales access</span>{% endif %}</div></div>
+</section>
+
+<form class="surface rows" method="post" aria-label="Expense access">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="row"><div class="label"><h3>Expense role</h3><p>What they can do in Expenses.</p></div>
+    <div>{{ role_choices(roles, role_help, m.expense_role) }}</div></div>
+  <div class="row"><div class="label"><h3>Expense branches</h3><p>The branches they enter or review expenses for.</p></div>
+    <div>{% if branches %}<div class="checks">{% for b in branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in chosen }}> {{ b.name }} <span class="muted">· {{ b.company_name }}</span></label>{% endfor %}</div>
+    {% else %}{{ no_branches() }}{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Extra access</h3><p>Only if they need it. Each is a separate choice.</p></div>
+    <div>{{ extra_choices(extra_help, m.payroll_access, m.partner_access) }}</div></div>
+  <div class="actions-row"><button class="btn primary">Save</button><span class="help" style="margin:0">Their sales shops stay as they are.</span></div>
+</form>
+
+{% if movable %}
+<form class="surface rows" id="move" method="post" action="{{ url_for('team_move_pending', member_id=m.id) }}"
+      data-confirm="Move {{ movable }} pending expense{{ 's' if movable != 1 }} from you to {{ m.email }}?">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="row"><div class="label"><h3>Expenses waiting with you</h3>
+    <p>Only expenses they may review: all of the expense's branches are theirs, payroll only with payroll access. Their own submissions and no-receipt exceptions stay with you. Each move is recorded in the history.</p></div>
+    <div><button class="btn primary">Assign {{ movable }} eligible pending expense{{ 's' if movable != 1 }} to this accountant</button></div></div>
+</form>
+{% elif m.expense_role == 'accountant' and not m.verified_at %}
+<p class="help">Once they accept their invitation you can move expenses waiting with you to them here.</p>
+{% endif %}
+{% endblock %}

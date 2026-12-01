@@ -1,0 +1,144 @@
+{% extends "base.html" %}{% block title %}Square accounts{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Square accounts</h1>
+  <form method="post" action="{{ url_for('connect') }}" class="actions">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label class="visually-hidden" for="backfill">Import past sales</label>
+    <select name="backfill_days" id="backfill" title="Past sales to import">
+      {% for d in backfill_choices %}<option value="{{ d }}" {{ 'selected' if d == default_backfill }}>{{ 'No past sales' if d == 0 else 'Import last ' ~ d ~ ' days' }}</option>{% endfor %}
+    </select>
+    <button class="btn primary">Connect a Square account</button>
+  </form>
+</div>
+<p class="sub">Square's sign-in page opens; approve read-only access. This website never sees your Square password.</p>
+{% if environment != 'production' %}<div class="notice warn"><span aria-hidden="true">⚠</span><span>Test mode: connected to the Square Sandbox, not real sales.</span></div>{% endif %}
+
+{% if accounts %}
+{% set live_states = progress.values()|select|map(attribute='state')|list %}
+<section class="surface block" id="imports" aria-labelledby="imports-h"
+  {% if 'queued' in live_states or 'importing' in live_states %}data-import-poll="{{ url_for('import_progress') }}"{% endif %}>
+  <div class="block-head"><h2 id="imports-h">Sales history</h2><span class="hint">Older sales are fetched from Square once, then kept</span></div>
+  <div class="block-body">
+    <form method="post" action="{{ url_for('import_older_all') }}" class="inline-fields" style="align-items:flex-end">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Import older sales for all accounts
+        <select name="days">{% for d in backfill_choices if d >= 180 %}<option value="{{ d }}" {{ 'selected' if d == 730 }}>Last {{ '1 year' if d == 365 else ('2 years' if d == 730 else d ~ ' days') }}</option>{% endfor %}</select></label>
+      <button class="btn primary" data-busy="Starting…" {{ 'disabled' if 'queued' in live_states or 'importing' in live_states }}>Import for all accounts</button>
+    </form>
+    <ul class="imports" aria-live="polite">
+      {% for a in accounts if a.status != 'disconnected' %}{% set p = progress.get(a.id) %}
+      {% set pct = 100 if p and p.state == 'done' else ((p.done * 100 / p.total)|int if p and p.total else 0) %}
+      <li data-acc="{{ a.id }}" data-state="{{ p.state if p else '' }}">
+        <span class="iname">{{ a.display_name }}</span>
+        <span class="istatus">
+          {%- if p and p.state == 'queued' %}<span class="st warn">Waiting to start…</span>
+          {%- elif p and p.state == 'importing' %}<span class="st info">Importing… {{ [pct, 99]|min }}%</span>
+          {%- elif p and p.state == 'done' %}<span class="st ok">Completed</span> · stored from {{ a.history_start|nice_date }}
+          {%- elif p and p.state == 'error' %}<span class="st bad">Stopped</span> · {{ p.message }} — it will try again with the next collection
+          {%- else %}Stored from {{ a.history_start|nice_date if a.history_start else '—' }}{% endif %}</span>
+        <span class="pbar{{ ' on' if p and p.state in ('queued', 'importing', 'done') }}" role="progressbar" aria-label="{{ a.display_name }} import" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ pct }}"><i style="width:{{ pct }}%"></i></span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="help">A long period can take several minutes per account. You can leave this page; the import keeps going. Older days appear on the Dashboard once an account is completed.</p>
+  </div>
+</section>
+{% endif %}
+
+{% if ordered|length > 1 %}
+<section class="surface block" id="order" aria-labelledby="order-h">
+  <div class="block-head"><h2 id="order-h">Shop order</h2><span class="hint">Used for the columns in every Excel sheet and on the Dashboard</span></div>
+  <ol class="order-list">
+    {% for s in ordered %}
+    <li>
+      <span class="pos" aria-hidden="true">{{ loop.index }}</span>
+      <span class="name">{{ s.display_name }}{% if not s.in_reports %} <span class="tag">Hidden</span>{% endif %}<span class="sub2">{{ s.account_name }}</span></span>
+      <form method="post" action="{{ url_for('move_shop', shop_id=s.id) }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="up">
+        <button class="btn sm" {{ 'disabled' if loop.first }} aria-label="Move {{ s.display_name }} up">↑ Up</button></form>
+      <form method="post" action="{{ url_for('move_shop', shop_id=s.id) }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="direction" value="down">
+        <button class="btn sm" {{ 'disabled' if loop.last }} aria-label="Move {{ s.display_name }} down">↓ Down</button></form>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% for a in accounts %}
+{% set a_shops = shops.get(a.id, []) %}
+<section class="surface block" aria-labelledby="acc{{ a.id }}">
+  <div class="block-head">
+    <div>
+      <h2 id="acc{{ a.id }}">{{ a.display_name }}</h2>
+      <div class="small muted" style="margin-top:2px">
+        {% if a.status == 'disconnected' %}<span class="st off">Disconnected</span>
+        {% elif a.status == 'error' %}<span class="st bad">Problem</span>
+        {% elif not a.sync_enabled %}<span class="st warn">Paused — not collected</span>
+        {% else %}<span class="st ok">Connected</span>{% endif %}
+        &nbsp; Last sync {{ a.last_success_at|local }}{% if a.backfill_days and not a.backfill_done %} · <span class="warn">importing past {{ a.backfill_days }} days…</span>{% endif %}
+      </div>
+    </div>
+    <div class="row">
+      {% if a.status != 'disconnected' %}
+      <form method="post" action="{{ url_for('toggle_collect', account_id=a.id) }}" class="inline">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="on" value="{{ '0' if a.sync_enabled else '1' }}">
+        {% if a.sync_enabled %}<button class="btn sm">Pause collecting</button>{% else %}<button class="btn sm primary">Include again</button>{% endif %}
+      </form>
+      <form method="post" action="{{ url_for('disconnect', account_id=a.id) }}" class="inline" data-confirm="Disconnect {{ a.display_name }} and cancel this website's access at Square? Past sales stay in your reports.">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm danger">Disconnect</button></form>
+      {% endif %}
+    </div>
+  </div>
+  {% if a.last_error %}<div class="block-body" style="padding-bottom:0"><div class="notice bad" style="margin:0"><span aria-hidden="true">⚠</span><span>{{ a.last_error }} — press Sync now on the Dashboard. If it fails again, connect this account again.</span></div></div>{% endif %}
+  {% if a.status == 'disconnected' %}<div class="block-body" style="padding-bottom:0"><div class="notice info" style="margin:0"><span aria-hidden="true">ℹ</span><span>Past sales are kept. To collect again, press “Connect a Square account” and sign in to this account.</span></div></div>{% endif %}
+
+  <div class="tablewrap"><table class="stack edit-sm">
+    <thead><tr><th scope="col">Shop name</th><th scope="col">Show</th><th scope="col">Day ends at</th><th scope="col">Time zone</th><th scope="col"><span class="visually-hidden">Save</span></th></tr></thead>
+    <tbody>
+    {% for s in a_shops %}
+    <tr>
+      <td class="first"><form id="shop{{ s.id }}" method="post" action="{{ url_for('update_shop', shop_id=s.id) }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="in_reports_sent" value="1"></form>
+        <input form="shop{{ s.id }}" name="display_name" value="{{ s.display_name }}" maxlength="80" required aria-label="Shop name for {{ s.square_name }}" style="width:240px">
+        {% if not s.in_reports %} <span class="tag">Hidden</span>{% endif %}
+        <span class="sub2">In Square: {{ s.square_name }} · {{ s.currency }}{% if s.location_status == 'INACTIVE' %} · inactive{% endif %} · {% if s.last_error %}<span class="bad">last sync failed</span>{% else %}synced {{ s.last_success_at|local }}{% endif %}</span>
+        {% if s.last_error %}<div class="err">{{ s.last_error }}</div>{% endif %}</td>
+      <td data-label="Show on dashboard & Excel"><label class="check"><input form="shop{{ s.id }}" type="checkbox" name="in_reports" value="1" {{ 'checked' if s.in_reports }}><span class="small">Show<span class="visually-hidden"> {{ s.display_name }} on dashboard, reports and Excel</span></span></label></td>
+      <td data-label="Day ends at"><select form="shop{{ s.id }}" name="closing_time" aria-label="Business day cut-off">
+          <option value="">Default ({{ default_closing }})</option>
+          {% for t in closing_choices %}<option value="{{ t }}" {{ 'selected' if s.closing_time == t }}>{{ t }}</option>{% endfor %}
+        </select></td>
+      <td data-label="Time zone"><input form="shop{{ s.id }}" name="tz_override" list="tzlist" value="{{ s.tz_override or '' }}" placeholder="{{ shop_tz(s) }}" aria-label="Time zone" style="width:170px"></td>
+      <td data-label="" class="n"><button form="shop{{ s.id }}" class="btn sm">Save</button></td>
+    </tr>
+    {% else %}<tr><td colspan="5" class="empty" data-label="">No locations found.</td></tr>{% endfor %}
+    </tbody></table></div>
+
+  <div class="block-foot">
+    <form method="post" action="{{ url_for('import_older', account_id=a.id) }}" class="inline-fields">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Sales stored from <strong style="font-weight:600">{{ a.history_start|nice_date if a.history_start else '—' }}</strong>
+        <select name="days" aria-label="How far back to import">
+          {% for d in backfill_choices if d >= 180 %}<option value="{{ d }}" {{ 'selected' if d == 365 }}>Import last {{ '1 year' if d == 365 else ('2 years' if d == 730 else d ~ ' days') }}</option>{% endfor %}
+        </select></label>
+      <button class="btn" data-busy="Starting…" {{ 'disabled' if a.status == 'disconnected' }}>Import older sales</button>
+    </form>
+    <form method="post" action="{{ url_for('rename_account', account_id=a.id) }}" class="inline-fields">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Account name <input name="display_name" value="{{ a.display_name }}" maxlength="80" required></label>
+      <button class="btn">Rename</button>
+    </form>
+    <form method="post" action="{{ url_for('delete_account', account_id=a.id) }}" class="inline-fields" data-confirm="Delete {{ a.display_name }} and ALL its sales from this website? This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Delete account and all its sales — type DELETE <input name="confirm" required autocomplete="off" style="width:120px"></label>
+      <button class="btn danger">Delete</button>
+    </form>
+  </div>
+</section>
+{% else %}
+<div class="surface empty block">No Square accounts yet. Press “Connect a Square account” to add your first one.</div>
+{% endfor %}
+<datalist id="tzlist">{% for t in timezones %}<option value="{{ t }}">{% endfor %}</datalist>
+<p class="help" style="margin-top:14px">“Day ends at”: sales before this time count for the previous day (00:00 = normal calendar days). Untick “Show” to hide a shop from the dashboard and Excel — its sales are kept.
+{% if is_owner() %}<br>Square Developer redirect URL: <code>{{ redirect_url }}</code>{% endif %}</p>
+{% endblock %}

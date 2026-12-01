@@ -1,0 +1,9 @@
+{% extends "base.html" %}{% block title %}Your recovery codes{% endblock %}
+{% block body %}
+<div class="panel narrow" style="max-width:520px">
+  <h1>✓ Save your recovery codes</h1>
+  <p>If you lose your phone, each of these codes lets you log in <strong>once</strong>. Write them down or save them somewhere safe now — they won't be shown again.</p>
+  <div class="codes">{% for c in codes %}<div>{{ c }}</div>{% endfor %}</div>
+  <p style="margin-top:16px"><a class="btn primary" href="{{ url_for('account') }}#twostep">I've saved them</a></p>
+</div>
+{% endblock %}

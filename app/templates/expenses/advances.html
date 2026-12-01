@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Advances{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Advances and reimbursements</h1><div class="actions"><a class="btn sm" href="{{ url_for('expenses.advances_export', fmt_name='xlsx') }}">Excel</a> <a class="btn sm" href="{{ url_for('expenses.advances_export', fmt_name='pdf') }}">PDF</a></div></div>
+{{ nav(role) }}
+<p class="sub">Money given to an employee is not an expense. It becomes an expense only when invoices paid from it are approved. What is left is returned or carried.</p>
+<form class="surface rows" method="post" aria-label="Give an advance"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="give"><input type="hidden" name="settle_token" value="{{ post_token() }}">
+  <div class="row"><div class="label"><h3>Give an advance</h3></div><div class="inline-fields" style="gap:8px">
+    <input name="employee_name" placeholder="Employee" required aria-label="Employee">
+    <select name="branch_id" aria-label="Branch">{% for b in branches %}<option value="{{ b.id }}">{{ b.company_name }} · {{ b.name }}</option>{% endfor %}</select>
+    <input name="amount" inputmode="decimal" placeholder="Amount" required aria-label="Amount" style="width:120px">
+    <input type="date" name="given_date" value="{{ today }}" aria-label="Date given">
+    <select name="method" aria-label="How it was given">{% for k, t in PAYMENT_METHODS.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
+    <input name="note" placeholder="Note (optional)" aria-label="Note"></div></div>
+  <div class="actions-row"><button class="btn primary">Record advance</button></div></form>
+<section class="surface block"><div class="block-head"><h2>Advances</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Advance</th><th scope="col">Employee</th><th scope="col" class="n">Given</th><th scope="col" class="n">Approved expenses</th><th scope="col" class="n">Waiting approval</th><th scope="col" class="n">Returned</th><th scope="col" class="n">Left</th><th scope="col"><span class="visually-hidden">Settle</span></th></tr></thead><tbody>
+{% for a in items %}<tr id="adv-{{ a.a.id }}"><td class="first">{{ a.a.ref }}<span class="sub2">{{ a.a.given_date }} · {{ a.a.branch_name }}</span></td><td data-label="Employee">{{ a.a.employee_name }}</td>
+<td class="n" data-label="Given">{{ fmt(a.given) }}</td><td class="n" data-label="Approved">{{ fmt(a.spent) }}</td><td class="n" data-label="Waiting">{{ fmt(a.pending) }}</td><td class="n" data-label="Returned">{{ fmt(a.returned) }}</td>
+<td class="n" data-label="Left"><strong>{{ fmt(a.balance) }}</strong></td>
+<td data-label="">{% if a.balance > 0 %}<form method="post" class="inline-fields" style="gap:6px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="return"><input type="hidden" name="settle_token" value="{{ post_token() }}"><input type="hidden" name="advance_id" value="{{ a.a.id }}">
+  <input name="amount" inputmode="decimal" placeholder="{{ fmt(a.balance) }}" aria-label="Cash returned" style="width:100px" required><input type="date" name="paid_date" value="{{ today }}" aria-label="Date"><button class="btn sm">Cash returned</button></form>{% else %}<span class="st ok">Settled</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="8" class="empty">No advances yet.</td></tr>{% endfor %}
+</tbody></table></div></section>
+<section class="surface block"><div class="block-head"><h2>Owed to employees</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Expense</th><th scope="col">Employee</th><th scope="col" class="n">Owed</th></tr></thead><tbody>
+{% for r in due %}<tr><td class="first"><a href="{{ url_for('expenses.detail', expense_id=r.e.id) }}">{{ r.e.ref }}</a></td><td data-label="Employee">{{ r.e.employee_name }}</td><td class="n" data-label="Owed">{{ fmt(r.owed) }}</td></tr>
+{% else %}<tr><td colspan="3" class="empty">Nothing owed.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

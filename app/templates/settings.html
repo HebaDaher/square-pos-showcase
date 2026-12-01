@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% block title %}Settings{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Settings</h1></div>
+<p class="sub">Next automatic collection: <strong>{{ next_run }}</strong></p>
+<form method="post" class="surface rows">
+<input type="hidden" name="csrf" value="{{ csrf_token() }}">
+
+<div class="row" id="collection"><div class="label"><h3>Daily collection</h3><p>When each day's sales are collected in full. New sales are also checked every minute.</p></div>
+  <div><table role="presentation" style="width:auto"><tbody>
+    {% for d in range(7) %}
+    <tr><td style="border:0;padding:3px 24px 3px 0"><label class="check"><input type="checkbox" name="day{{ d }}_on" value="1" {{ 'checked' if schedule[d] }} data-toggles-time> {{ days[d] }}</label></td>
+      <td style="border:0;padding:3px 0"><input type="time" name="day{{ d }}_time" value="{{ schedule[d] or '06:00' }}" {{ '' if schedule[d] else 'disabled' }} aria-label="{{ days[d] }} collection time"></td></tr>
+    {% endfor %}
+  </tbody></table></div></div>
+
+<div class="row"><div class="label"><h3>Time zone</h3><p>For the collection times above.</p></div>
+  <div><input name="sync_timezone" value="{{ s.sync_timezone }}" list="tzlist" required aria-label="Time zone" style="width:260px">
+    <datalist id="tzlist">{% for t in timezones %}<option value="{{ t }}">{% endfor %}</datalist></div></div>
+
+<div class="row" id="payments"><div class="label"><h3>Card payments recorded as “Other”</h3><p>Visa taken on a bank card machine is saved in Square as “Other”. List the names your staff use so they count as card (or cash).</p></div>
+  <div>
+    <label>Count as card <input name="card_other_names" value="{{ s.card_other_names }}" placeholder="Visa, Mastercard, Card machine" style="width:min(100%,420px)"></label>
+    <label style="margin-top:12px">Count as cash <input name="cash_other_names" value="{{ s.cash_other_names }}" style="width:min(100%,420px)"></label>
+    <p class="help">Separate names with commas. Names not listed stay in “Other / unclassified”.</p>
+    {% if other_names %}
+    <div class="surface tablewrap" style="margin-top:12px;max-width:480px"><table>
+      <thead><tr><th scope="col">“Other” name found in Square</th><th scope="col" class="n">Payments</th><th scope="col">Counted as</th></tr></thead>
+      <tbody>{% for n in other_names %}<tr><td>{{ n.name }}</td><td class="n">{{ n.n }}</td><td>{{ n.category }}</td></tr>{% endfor %}</tbody>
+    </table></div>
+    {% endif %}
+  </div></div>
+
+<div class="row" id="business-day"><div class="label"><h3>Business day</h3><p>Sales before this time count for the previous day. 00:00 = normal calendar days. Can be changed per shop.</p></div>
+  <div><select name="default_closing_time" aria-label="Business-day cut-off">{% for t in closing_choices %}<option value="{{ t }}" {{ 'selected' if s.default_closing_time == t }}>{{ t }}</option>{% endfor %}</select></div></div>
+
+<div class="row"><div class="label"><h3>Re-check recent days</h3><p>Picks up late refunds and changes made in Square.</p></div>
+  <div class="inline-fields" style="align-items:center"><input type="number" name="resync_days" min="1" max="30" value="{{ s.resync_days }}" aria-label="Days to re-check" style="width:90px"> <span class="muted">days</span></div></div>
+
+<div class="row"><div class="label"><h3>Past sales for new accounts</h3><p>Default when you connect a Square account.</p></div>
+  <div><select name="default_backfill_days" aria-label="Default import period">{% for d in backfill_choices %}<option value="{{ d }}" {{ 'selected' if s.default_backfill_days == d|string }}>{{ 'None' if d == 0 else d ~ ' days' }}</option>{% endfor %}</select></div></div>
+
+<div class="row" id="currencies"><div class="label"><h3>Combining currencies</h3><p>Only if your shops use more than one currency.</p></div>
+  <div class="inline-fields">
+    <label>Method <select name="fx_method">
+        <option value="none" {{ 'selected' if s.fx_method != 'fixed' }}>Never combine (recommended)</option>
+        <option value="fixed" {{ 'selected' if s.fx_method == 'fixed' }}>Convert with fixed rates</option>
+      </select></label>
+    <label>Report in <input name="fx_base" value="{{ s.fx_base }}" maxlength="3" placeholder="AED" style="width:90px"></label>
+    <label>Rates, one per line <textarea name="fx_rates" rows="2" placeholder="USD=3.6725" style="width:200px">{{ rates_text }}</textarea></label>
+  </div></div>
+
+{% if is_owner() %}
+<div class="row" id="backup"><div class="label"><h3>Data backup</h3><p>Website owner only.</p></div>
+  <div class="small">{% if backup_state.status == 'disabled' %}<span class="st warn">Off</span> — set BACKUP_GITHUB_REPO and BACKUP_GITHUB_TOKEN.
+    {% else %}<span class="st ok">On · encrypted</span> &nbsp;<code>{{ backup_repo }}</code><div class="muted" style="margin-top:4px">The copies on GitHub are encrypted with TOKEN_ENCRYPTION_KEY; keep a private copy of that key, the backup can't be opened without it. {{ backup_state.message }}{% if backup_state.last_backup %} Last saved {{ backup_state.last_backup|local }}.{% endif %}</div>{% endif %}</div></div>
+{% endif %}
+
+<div class="actions-row"><button class="btn primary">Save settings</button></div>
+</form>
+{% endblock %}

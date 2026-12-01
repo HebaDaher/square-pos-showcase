@@ -1,0 +1,13 @@
+{% extends "base.html" %}{% block title %}Welcome{% endblock %}
+{% block body %}
+<div class="hero">
+  <h1>Your daily Square sales — cash and card — in Excel, by themselves.</h1>
+  <p class="sub">Connect one or more Square accounts. Every shop's cash, card and total sales are collected for you, shown on one dashboard, and written into a monthly Excel file that updates by itself.</p>
+  <p class="row"><a class="btn primary big" href="{{ url_for('signup') }}">Create a free account</a> <a class="btn big" href="{{ url_for('login') }}">Log in</a></p>
+</div>
+<div class="grid3">
+  <div class="panel"><div class="stepnum">1</div><h3>Connect Square</h3><p class="small muted">Sign in on Square's own page and allow read-only access. We never see your Square password. Add as many accounts and shops as you have.</p></div>
+  <div class="panel"><div class="stepnum">2</div><h3>Sales collected for you</h3><p class="small muted">New sales are checked every minute and each day is closed at 23:59 (UAE time by default). Visa taken on a bank terminal counts as card.</p></div>
+  <div class="panel"><div class="stepnum">3</div><h3>Excel that fills itself</h3><p class="small muted">Connect OneDrive once and a file per month appears in your OneDrive folder — open it any day and the new days are already there.</p></div>
+</div>
+{% endblock %}

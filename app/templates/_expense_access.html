@@ -1,0 +1,14 @@
+{# Expense role and extra-access choices with plain explanations (Team page and Edit role and branches). #}
+{% macro role_choices(roles, help, current='') %}<div class="checks col" role="radiogroup" aria-label="Expense role">
+  {% for k, t in [('', 'No expense access')] + roles.items()|list if k != 'owner' %}
+  <label class="check" style="align-items:flex-start"><input type="radio" name="role" value="{{ k }}" {{ 'checked' if (current or '') == k }} style="margin-top:3px">
+    <span><strong>{{ t }}</strong><br><span class="muted">{{ help[k] }}</span></span></label>
+  {% endfor %}</div>{% endmacro %}
+{% macro extra_choices(help, payroll=False, partner=False) %}<div class="checks col">
+  <label class="check" style="align-items:flex-start"><input type="checkbox" name="payroll" value="1" {{ 'checked' if payroll }} style="margin-top:3px">
+    <span><strong>Payroll access</strong><br><span class="muted">{{ help.payroll }}</span></span></label>
+  <label class="check" style="align-items:flex-start"><input type="checkbox" name="partner" value="1" {{ 'checked' if partner }} style="margin-top:3px">
+    <span><strong>Partner accounts access</strong><br><span class="muted">{{ help.partner }}</span></span></label>
+</div>{% endmacro %}
+{% macro no_branches() %}<p class="help"><strong>No expense branches yet.</strong> Before you can give anyone expense access, open
+  <a href="{{ url_for('expenses.setup') }}">Expense setup</a> and add a company and at least one branch (or add them from your Square shops). Then come back here.</p>{% endmacro %}

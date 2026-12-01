@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Partner accounts{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Partner accounts</h1>{% if company and role == 'owner' %}<a class="btn sm" href="{{ url_for('expenses.partners_manage', company=company.id) }}">Manage partners</a> {% endif %}{% if company %}<div class="actions"><a class="btn sm" href="{{ url_for('expenses.partners_export', fmt_name='xlsx', company=company.id) }}">Excel</a> <a class="btn sm" href="{{ url_for('expenses.partners_export', fmt_name='pdf', company=company.id) }}">PDF</a></div>{% endif %}</div>
+{{ nav(role) }}
+<p class="sub">Withdrawals are recorded against profit, never as expenses. An available-to-withdraw balance appears only after opening balances, distributable profit and the amount kept in the business are verified and agreed by the partners.</p>
+{% if not companies %}<div class="surface empty">Add a company first.</div>{% else %}
+<form method="get" class="inline-fields" style="gap:8px;margin-bottom:12px"><select name="company" aria-label="Company">{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if company and c.id == company.id }}>{{ c.name }}</option>{% endfor %}</select><button class="btn sm">Show</button></form>
+<section class="surface block"><div class="block-head"><h2>{{ company.name }}</h2></div><div style="padding:14px">
+{% if summary.joint %}<p><span class="tag">Jointly owned 50/50</span> Two partners, 50% each. Profit is shared in whole fils: each fils left over goes to the partner with the larger fraction, and on a tie to the partner recorded first.</p>{% endif %}
+{% if summary.setup_changed and not summary.review %}<p><span class="st warn">Awaiting reconciliation</span> The partner setup changed after the last agreed figures. Record the agreed figures to show balances again.</p>{% endif %}
+{% if summary.review %}<div class="flash error" role="alert"><span>⚠</span><span><strong>Owner review needed.</strong> {{ summary.review|join(' ') }} Nothing was changed. No available balance is shown and new agreed figures can't be recorded until this is fixed.</span></div>{% endif %}
+{% if summary.reconciled %}
+  <p>Agreed figures up to <strong>{{ summary.reconciled.as_of }}</strong> (recorded by {{ summary.reconciled.agreed_email }}): total profit {{ cur }} {{ fmt(summary.reconciled.total_profit_fils) }}, kept in the business {{ cur }} {{ fmt(summary.reconciled.retained_fils) }}, distributable {{ cur }} {{ fmt(summary.distributable) }}.</p>
+  {% if summary.unallocated %}<p class="flash info"><span>ℹ</span><span>These figures were agreed before profit was shared in whole fils: {{ cur }} {{ fmt(summary.unallocated) }} is not allocated to any partner. They are shown exactly as agreed; record new agreed figures to allocate it.</span></p>{% endif %}
+{% else %}<p><span class="st warn">Awaiting reconciliation</span> No available balance is shown until the partners agree the figures.</p>{% endif %}
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Partner</th><th scope="col" class="n">Share</th><th scope="col" class="n">Withdrawals</th><th scope="col" class="n">Management pay</th><th scope="col" class="n">Share of distributable profit</th><th scope="col" class="n">Available to withdraw</th></tr></thead><tbody>
+{% for p in summary.partners %}<tr><td class="first">{{ p.p.name }}{% if p.p.archived_at %} <span class="tag">archived</span>{% endif %}{% if p.p.manages %} <span class="tag">runs the business</span>{% endif %}</td><td class="n" data-label="Share">{{ p.p.share_bp / 100 }}%</td>
+<td class="n" data-label="Withdrawals">{{ fmt(p.withdrawals) }}</td><td class="n" data-label="Management pay">{{ fmt(p.management_pay) }}</td>
+<td class="n" data-label="Share of profit">{{ fmt(p.share) if p.share is not none else '—' }}</td>
+<td class="n" data-label="Available">{% if p.available is not none %}<strong>{{ fmt(p.available) }}</strong>{% else %}<span class="st warn">Awaiting reconciliation</span>{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">No partners yet.</td></tr>{% endfor %}</tbody></table></div></div></section>
+{% if role in ('owner', 'accountant') and summary.partners %}
+<form class="surface rows" method="post" aria-label="Record a withdrawal"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="move"><input type="hidden" name="settle_token" value="{{ post_token() }}"><input type="hidden" name="company_id" value="{{ company.id }}">
+  <div class="row"><div class="label"><h3>Record a withdrawal</h3><p>Only amount, date, company and partner. Management pay is kept separate from profit.</p></div><div class="inline-fields" style="gap:8px">
+    <select name="partner_id" aria-label="Partner">{% for p in summary.partners %}<option value="{{ p.p.id }}">{{ p.p.name }}</option>{% endfor %}</select>
+    <select name="kind" aria-label="Type"><option value="withdrawal">Withdrawal against profit</option><option value="management_pay">Management compensation</option></select>
+    <input name="amount" inputmode="decimal" placeholder="Amount" required aria-label="Amount" style="width:110px"><input type="date" name="move_date" value="{{ today }}" aria-label="Date"></div></div>
+  <div class="actions-row"><button class="btn primary">Record</button></div></form>{% endif %}
+{% if role == 'owner' %}
+<form class="surface rows" method="post" aria-label="Ownership"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="ownership"><input type="hidden" name="company_id" value="{{ company.id }}">
+  <div class="row"><div class="label"><h3>Ownership</h3><p>For a company owned equally by two partners. Other companies keep their own arrangement.</p></div><div>
+    <label class="check"><input type="checkbox" name="joint" value="1" {{ 'checked' if summary.joint }}> Jointly owned 50/50</label></div></div>
+  <div class="actions-row"><button class="btn">Save ownership</button></div></form>
+<form class="surface rows" method="post" aria-label="Add a partner"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="partner"><input type="hidden" name="company_id" value="{{ company.id }}">
+  <div class="row"><div class="label"><h3>Add a partner</h3></div><div class="inline-fields" style="gap:8px"><input name="name" placeholder="Name" required aria-label="Name"><input name="share" value="50" aria-label="Share %" style="width:70px"> %
+    <label class="check"><input type="checkbox" name="manages" value="1"> Runs the business</label></div></div>
+  <div class="actions-row"><button class="btn">Add partner</button></div></form>
+{% if summary.partners %}<form class="surface rows" method="post" aria-label="Agreed figures"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reconcile"><input type="hidden" name="company_id" value="{{ company.id }}">
+  <div class="row"><div class="label"><h3>Agreed figures</h3><p>Record only what both partners verified. History is not changed retrospectively.</p></div><div>
+    <div class="inline-fields" style="gap:8px"><label>Up to <input type="date" name="as_of" value="{{ today }}" required></label><label>Total profit <input name="total_profit" inputmode="decimal" required style="width:120px"></label><label>Kept in the business <input name="retained" inputmode="decimal" value="0" style="width:120px"></label></div>
+    {% for p in summary.partners if not p.p.archived_at %}<div class="inline-fields" style="gap:8px;margin-top:6px"><label>Opening balance {{ p.p.name }} <input name="opening_{{ p.p.id }}" inputmode="decimal" value="0" style="width:120px"></label><label class="check"><input type="checkbox" name="opening_neg_{{ p.p.id }}" value="1"> owes the business</label></div>{% endfor %}
+    <label class="check"><input type="checkbox" name="agreed" value="1" required> Both partners verified and agreed these figures</label></div></div>
+  <div class="actions-row"><button class="btn primary">Record agreed figures</button></div></form>{% endif %}
+{% endif %}{% endif %}
+{% endblock %}

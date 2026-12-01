@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% block title %}Setup needed{% endblock %}
+{% block body %}
+<div class="panel" style="max-width:640px;margin:30px auto">
+  {% if backup_problem %}
+  <h1>Loading your saved data…</h1>
+  <p class="sub">The app could not load your saved sales data from the GitHub backup yet, so it is waiting instead of starting empty. It retries every minute.</p>
+  <p class="err">{{ backup_problem }}</p>
+  <p class="help">If this doesn't clear within a few minutes, check BACKUP_GITHUB_REPO, BACKUP_GITHUB_TOKEN and TOKEN_ENCRYPTION_KEY (the backup is encrypted with it) in Render → Environment.</p>
+  {% else %}
+  <h1>Almost ready</h1>
+  <p class="sub">These secrets are not set yet. Add them in your hosting platform's secrets / variables screen, then restart the app.</p>
+  <ul>{% for m in missing %}<li><code>{{ m }}</code></li>{% endfor %}</ul>
+  <p class="help">See README.md for what each one is. Never paste them into this app or into chat.</p>
+  {% endif %}
+</div>
+{% endblock %}

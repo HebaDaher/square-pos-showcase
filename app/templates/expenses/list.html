@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav, table, pager %}{% block title %}All expenses{% endblock %}
+{% block body %}
+<div class="page-head"><h1>All expenses</h1></div>
+{{ nav(role) }}
+<form class="surface inline-fields" method="get" style="padding:14px;gap:12px;align-items:end">
+  <label>Status <select name="status"><option value="">Any</option>{% for k, v in STATUSES.items() if k != 'discarded' %}<option value="{{ k }}" {{ 'selected' if status == k }}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Branch <select name="branch"><option value="">Any</option>{% for b in branches %}<option value="{{ b.id }}" {{ 'selected' if branch == b.id|string }}>{{ b.company_name }} · {{ b.name }}</option>{% endfor %}</select></label>
+  <button class="btn sm">Show</button>
+</form>
+<section class="surface block">{{ table(rows, fmt) }}{{ pager(page, pages, total_rows) }}</section>
+{% endblock %}

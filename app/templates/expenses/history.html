@@ -1,0 +1,16 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav, pager %}{% block title %}Expense history{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Expense history</h1></div>
+{{ nav(role) }}
+<p class="sub">Every submission, decision, correction, export and access change. Entries can't be changed or deleted.
+{% if chain_ok %}<span class="st ok">History check passed</span>{% else %}<span class="st bad">History check FAILED at entry {{ chain_bad }}</span>{% endif %}</p>
+<form class="surface inline-fields" method="get" style="padding:14px;gap:10px;align-items:end">
+  <label>Search <input name="text" value="{{ text }}" placeholder="Reference, person or reason"></label>
+  <label>Action <select name="action"><option value="">Any</option>{% for a in actions %}<option {{ 'selected' if action == a }}>{{ a }}</option>{% endfor %}</select></label>
+  <button class="btn sm">Search</button></form>
+<section class="surface block"><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Record</th><th scope="col">Outcome</th><th scope="col">Reason / details</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="first">{{ r.at|local }}</td><td data-label="Who">{{ r.email or 'The website' }}</td><td data-label="What">{{ r.action.replace('_', ' ') }}</td>
+<td data-label="Record">{% if r.expense_id %}<a href="{{ url_for('expenses.detail', expense_id=r.expense_id) }}">{{ r.ref }}</a>{% endif %}</td>
+<td data-label="Outcome">{{ r.outcome }}</td><td data-label="Details" class="wrap muted">{{ r.reason }} {{ r.detail if r.detail != '{}' }}</td></tr>{% else %}<tr><td colspan="6" class="empty">Nothing yet.</td></tr>{% endfor %}
+</tbody></table></div>{{ pager(page, pages, total_rows) }}</section>
+{% endblock %}

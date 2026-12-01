@@ -1,0 +1,61 @@
+{% extends "base.html" %}{% block title %}Team{% endblock %}
+{% from "_expense_access.html" import role_choices, extra_choices, no_branches %}
+{% block body %}
+{% set visible_shops = shops|selectattr('in_reports')|list %}
+{% set hidden_shops = shops|rejectattr('in_reports')|list %}
+{% macro shop_choices(checked=()) %}<div class="checks">
+  {% for s in visible_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}" {{ 'checked' if s.id in checked }}> {{ s.display_name }}</label>{% endfor %}
+  {% for s in hidden_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}" {{ 'checked' if s.id in checked }}> {{ s.display_name }} <span class="tag">Hidden</span></label>{% endfor %}
+</div>{% endmacro %}
+<div class="page-head"><h1>Team</h1>{% if ex_on and shops %}<a class="btn primary" href="{{ url_for('team', add='accountant') }}#invite">Add accountant</a>{% endif %}</div>
+<p class="sub">People you invite get their own login and see only the shops you choose. They can view sales and download Excel, but can't change anything.{% if ex_on %} Sales shops and expense branches are granted separately.{% endif %}</p>
+
+{% if not shops %}<div class="surface empty">Connect a Square account first. <a href="{{ url_for('accounts') }}">Square accounts</a></div>{% else %}
+<form class="surface rows" id="invite" method="post" action="{{ url_for('team_invite') }}" {{ '' if ex_on else 'data-need-shop' }} aria-label="{{ 'Invite an accountant' if invite_role == 'accountant' else 'Invite a person' }}">
+  {% if invite_role == 'accountant' %}<div class="row"><div class="label"><h3>Invite an accountant</h3><p>Accountant is chosen below. Pick the expense branches they review.</p></div><div></div></div>{% endif %}
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  <div class="row"><div class="label"><h3>Email</h3></div>
+    <div><p class="flash error formerr" role="alert" hidden></p><input type="email" name="email" required autocomplete="off" aria-label="Their email" style="width:min(100%,340px)"></div></div>
+  <div class="row"><div class="label"><h3>Sales shops</h3><p>Daily sales they can see.{% if ex_on %} Optional for an expense role.{% endif %}</p></div><div>{{ shop_choices() }}</div></div>
+  {% if ex_on %}
+  <div class="row"><div class="label"><h3>Expense role</h3><p>What they can do in Expenses. Choose “No expense access” to give sales only.</p></div>
+    <div>{{ role_choices(roles, role_help, invite_role) }}</div></div>
+  <div class="row"><div class="label"><h3>Expense branches</h3><p>The branches they enter or review expenses for.</p></div>
+    <div>{% if branches %}<div class="checks">{% for b in branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}"> {{ b.name }} <span class="muted">· {{ b.company_name }}</span></label>{% endfor %}</div>
+    {% else %}{{ no_branches() }}{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Extra access</h3><p>Only if they need it. Each is a separate choice.</p></div>
+    <div>{{ extra_choices(extra_help) }}</div></div>
+  {% endif %}
+  <div class="actions-row"><button class="btn primary" data-busy="Sending…">Send invitation</button><span class="help" style="margin:0">They accept by email and choose a password.</span></div>
+</form>
+{% endif %}
+
+<section class="surface block" aria-labelledby="ppl-h">
+  <div class="block-head"><h2 id="ppl-h">People with access</h2></div>
+  {% if people %}
+  <div class="tablewrap"><table class="stack">
+    <thead><tr><th scope="col">Person</th><th scope="col">Sales shops</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {% for p in people %}
+    <tr>
+      <td class="first">{{ p.u.email }}
+        <span class="sub2">{% if p.u.verified_at %}<span class="st ok">Active</span>{% else %}<span class="st warn">Invitation not accepted yet</span>{% endif %}{% if p.u.mfa_enabled_at %} · 2-step on{% endif %} · Last login {{ p.u.last_login_at|local if p.u.last_login_at else 'never' }}</span>
+        {% if ex_on %}<span class="sub2">Expenses: <strong>{{ p.expense }}</strong></span>
+        {% if p.movable %}<span class="sub2"><a href="{{ url_for('team_access', member_id=p.u.id) }}#move">{{ p.movable }} pending expense{{ 's' if p.movable != 1 }} waiting with you could go to them</a></span>{% endif %}{% endif %}</td>
+      <td data-label="Shops" class="wrap">
+        <form method="post" action="{{ url_for('team_shops', member_id=p.u.id) }}" data-need-shop class="inline-fields" style="align-items:center">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+          <p class="flash error formerr" role="alert" hidden></p>
+          {{ shop_choices(p.shops) }}<button class="btn sm">Save</button>
+        </form></td>
+      <td data-label="" class="n">
+        {% if ex_on %}<a class="btn sm" href="{{ url_for('team_access', member_id=p.u.id) }}">Edit role and branches</a>{% endif %}
+        {% if not p.u.verified_at %}<form method="post" action="{{ url_for('team_resend', member_id=p.u.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm">Resend invitation</button></form>{% endif %}
+        <form method="post" action="{{ url_for('team_remove', member_id=p.u.id) }}" class="inline" data-confirm="Remove {{ p.u.email }}? They will be logged out and can't see your shops any more.">
+          <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm danger">Remove</button></form></td>
+    </tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}<div class="empty">Nobody else has access yet.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,58 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav, badge %}{% block title %}{{ e.ref }}{% endblock %}
+{% block body %}
+<div class="page-head"><h1>{{ e.ref }}</h1><div>{{ badge(e.status) }}</div></div>
+{{ nav(role) }}
+{% if closed %}<div class="flash info" role="status"><span>ℹ</span><span>{{ e.expense_date[:7] }} is closed: this expense can only change through the owner (reopen or adjustment).</span></div>{% endif %}
+{% if not full %}<div class="flash info" role="status"><span>ℹ</span><span>This invoice is shared with branches you don't have. You see only your branches' share. The original receipt, the other branches' amounts and the detailed history are available to the owner and to people who hold every branch on it.</span></div>{% endif %}
+{% if e.duplicate_note and full %}<div class="flash error" role="alert"><span>⚠</span><span>{{ e.duplicate_note }}</span></div>{% endif %}
+<section class="surface rows">
+  <div class="row"><div class="label"><h3>Amount</h3></div><div>{% if full %}<strong>{{ e.currency }} {{ fmt(e.amount_fils) }}</strong>{% else %}<strong>{{ e.currency }} {{ fmt(e.shown_fils) }}</strong> <span class="tag">your branches' share</span>{% endif %}
+    <span class="muted">· {{ VAT_TREATMENTS.get(e.vat_treatment, e.vat_treatment) }}{% if full and e.vat_fils %}, VAT {{ fmt(e.vat_fils) }}{% elif vat_share %}, VAT share {{ fmt(vat_share) }}{% endif %}
+    {% if e.vat_source == 'estimated' %}<span class="tag">VAT estimated</span>{% elif e.vat_source == 'invoice' %}<span class="tag">VAT checked on invoice</span>{% endif %}</span>
+    {% if not review_problem %}<form method="post" action="{{ url_for('expenses.record_vat', expense_id=e.id) }}" class="inline-fields" style="gap:8px;margin-top:8px">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><select name="vat_treatment" aria-label="VAT treatment">{% for k, t in VAT_TREATMENTS.items() %}<option value="{{ k }}" {{ 'selected' if e.vat_treatment == k }}>{{ t }}</option>{% endfor %}</select>
+      <input name="vat" inputmode="decimal" value="{{ fmt(e.vat_fils).replace(',', '') }}" aria-label="VAT on the invoice" style="width:110px"><button class="btn sm">Record VAT from invoice</button></form>{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Date</h3></div><div>{{ e.expense_date }}</div></div>
+  <div class="row"><div class="label"><h3>Company</h3></div><div>{{ company.name if company }}</div></div>
+  <div class="row"><div class="label"><h3>Branch share{{ 's' if alloc|length > 1 }}</h3>{% if alloc|length > 1 %}<p>{{ SPLITS[e.split_method] }}</p>{% endif %}</div><div>
+    {% for a in alloc %}<div>{{ a.company_name }} · {{ a.branch_name }}: {{ fmt(a.amount_fils) }}{% if a.share_bp and alloc|length > 1 %} <span class="muted">({{ a.share_bp / 100 }}%)</span>{% endif %}</div>{% endfor %}</div></div>
+  <div class="row"><div class="label"><h3>Category</h3></div><div>{{ category.name if category }}</div></div>
+  <div class="row"><div class="label"><h3>Supplier or beneficiary</h3></div><div>{{ e.supplier }}</div></div>
+  <div class="row"><div class="label"><h3>Payment</h3></div><div>{{ PAYMENT_METHODS[e.payment_method] }} · {{ FUNDED_BY[e.funded_by] }}{% if e.employee_name %} · {{ e.employee_name }}{% endif %}{% if advance %} · from advance {{ advance.ref }}{% endif %}
+    {% if full and e.funded_by == 'personal' and e.status == 'approved' %}<p>{% if owed %}<strong>Still owed to {{ e.employee_name }}: {{ e.currency }} {{ fmt(owed) }}</strong>{% else %}<span class="st ok">Paid back in full</span>{% endif %}</p>
+      {% for p in paid %}<div class="muted">Paid back {{ fmt(p.amount_fils) }} on {{ p.paid_date }} ({{ PAYMENT_METHODS[p.method] }}) by {{ p.created_email }}</div>{% endfor %}
+      {% if owed and role in ('owner', 'accountant') and e.submitted_by != u.id %}<form method="post" action="{{ url_for('expenses.reimburse', expense_id=e.id) }}" class="inline-fields" style="gap:8px;margin-top:8px">
+        <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="settle_token" value="{{ post_token() }}"><input name="amount" inputmode="decimal" placeholder="{{ fmt(owed) }}" aria-label="Amount paid back" style="width:110px">
+        <input type="date" name="paid_date" value="{{ today }}" aria-label="Payment date"><select name="method" aria-label="Method">{% for k, t in PAYMENT_METHODS.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select>
+        <button class="btn sm">Record reimbursement</button></form>{% endif %}{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Description</h3></div><div class="wrap">{{ e.description }}{% if e.notes %}<p class="muted">{{ e.notes }}</p>{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Receipts</h3><p>Every version is kept.</p></div><div>
+    {% if not full %}<span class="muted">The receipt shows the whole shared invoice, so it is only available to people authorised for every branch on it.</span>{% endif %}
+    {% for f in files %}<div><a href="{{ url_for('expenses.receipt', expense_id=e.id, receipt_id=f.id) }}" target="_blank" rel="noopener">{{ f.filename }}</a> <span class="muted">version {{ f.version }} · {{ f.uploaded_email }} · {{ f.uploaded_at|local }}{% if loop.last and files|length > 1 %} · latest{% endif %}</span></div>{% else %}{% if full %}<span class="muted">No receipt.</span>{% endif %}{% endfor %}
+    {% if e.exception_reason %}<p class="flash info"><span>ℹ</span><span>No receipt: {{ e.exception_reason }} (only the owner can approve)</span></p>{% endif %}</div></div>
+  <div class="row"><div class="label"><h3>Entered by</h3></div><div>{{ e.submitted_email }}{% if reviewer %} · reviewer: {{ reviewer.email }}{% endif %}</div></div>
+  {% if full and e.submitted_by == u.id and e.status in ('draft', 'needs_correction') %}
+  <div class="actions-row"><a class="btn primary" href="{{ url_for('expenses.edit', expense_id=e.id) }}">{{ 'Correct and send again' if e.status == 'needs_correction' else 'Edit' }}</a>
+    {% if e.status == 'draft' %}<form method="post" action="{{ url_for('expenses.submit', expense_id=e.id) }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn">Submit for review</button></form>
+    <form method="post" action="{{ url_for('expenses.discard', expense_id=e.id) }}" class="inline" data-confirm="Discard this draft?"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn danger">Discard draft</button></form>{% endif %}</div>
+  {% endif %}
+</section>
+{% if not review_problem %}
+<section class="surface block" aria-labelledby="rv-h"><div class="block-head"><h2 id="rv-h">Your decision</h2></div>
+  <form method="post" action="{{ url_for('expenses.decide', expense_id=e.id) }}" class="block-body inline-fields" style="padding:14px;gap:10px;align-items:end">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label style="flex:1 1 280px">Reason or comment (needed to return or reject)<input name="reason" maxlength="1000" style="width:100%"></label>
+    <button class="btn primary" name="decision" value="approve">Approve</button>
+    <button class="btn" name="decision" value="return">Return for correction</button>
+    <button class="btn danger" name="decision" value="reject">Reject</button>
+  </form></section>
+{% endif %}
+<section class="surface block" id="history" aria-labelledby="h-h"><div class="block-head"><h2 id="h-h">History</h2></div>
+  <div class="tablewrap"><table class="stack"><thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Reason / details</th></tr></thead><tbody>
+  {% for ev in events if ev.action != 'access_denied' %}<tr><td class="first">{{ ev.at|local }}</td><td data-label="Who">{{ ev.email }} <span class="muted">({{ ROLE_NAMES.get(ev.role, ev.role) }})</span></td>
+    <td data-label="What">{{ ev.action.replace('_', ' ') }}</td><td data-label="Details" class="wrap">{% if full %}{{ ev.reason }}{% if ev.action in ('edited', 'corrected') %} <span class="muted">{{ ev.detail }}</span>{% endif %}{% else %}<span class="muted">restricted</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if full %}<form method="post" action="{{ url_for('expenses.comment', expense_id=e.id) }}" class="inline-fields" style="padding:14px;gap:10px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input name="text" maxlength="1000" placeholder="Add a comment" aria-label="Comment" style="flex:1 1 280px"><button class="btn sm">Add comment</button></form>{% endif %}
+</section>
+{% endblock %}

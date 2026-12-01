@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Enter your code{% endblock %}
+{% block body %}
+<div class="panel narrow">
+  <h1>Enter your 6-digit code</h1>
+  <p class="sub">Open your authenticator app (for example Google or Microsoft Authenticator) and type the code it shows for this website.</p>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Code <input name="code" inputmode="numeric" autocomplete="one-time-code" required autofocus maxlength="20"></label>
+    <p><button class="btn primary big wide" data-busy="Checking…">Continue</button></p>
+  </form>
+  <p class="help">Lost your phone? Type one of your recovery codes instead (it looks like <code>a1b2c3-d4e5f6</code>). Each one works once.</p>
+</div>
+{% endblock %}

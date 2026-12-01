@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% block title %}Activity{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Activity log</h1>{% if not is_member() %}<div class="actions"><a class="btn" href="{{ url_for('site_status') }}">Status</a></div>{% endif %}</div>
+<p class="sub">Log-ins, changes, connections, downloads, collection problems and the expense history: submissions, decisions, corrections, exports, access changes and owner actions. Passwords, keys and amounts are never shown here.</p>
+<form class="surface inline-fields" method="get" style="padding:14px;gap:10px;align-items:end;margin-bottom:12px">
+  <label>Search <input name="text" value="{{ text }}" placeholder="Person, action, reference or detail"></label>
+  <label>Show <select name="source"><option value="">Everything</option><option value="site" {{ 'selected' if source == 'site' }}>Website</option><option value="expenses" {{ 'selected' if source == 'expenses' }}>Expenses</option></select></label>
+  <button class="btn sm">Search</button></form>
+<section class="surface">
+{% if items %}
+<div class="tablewrap"><table class="stack">
+<thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">Record</th><th scope="col">Outcome</th><th scope="col">Details</th><th scope="col">Network address</th></tr></thead>
+<tbody>
+{% for e in items %}
+<tr><td class="first">{{ e.at|local }}</td><td data-label="Who">{{ e.email or 'The website' }}</td>
+<td data-label="What">{{ e.event.replace('_', ' ') }}{% if e.source == 'expenses' %} <span class="tag">expenses</span>{% endif %}</td>
+<td data-label="Record">{% if e.expense_id and expenses_enabled() %}<a href="{{ url_for('expenses.detail', expense_id=e.expense_id) }}">{{ e.ref }}</a>{% else %}{{ e.ref }}{% endif %}</td>
+<td data-label="Outcome">{{ e.outcome }}</td>
+<td class="wrap muted" data-label="Details">{{ e.detail }}</td><td class="faint" data-label="Network address">{{ e.ip }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% if pages > 1 %}<nav class="inline-fields" aria-label="Pages" style="gap:8px;padding:12px 14px">
+  {% if page > 1 %}<a class="btn sm" href="?text={{ text|urlencode }}&source={{ source }}&page={{ page - 1 }}">Newer</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }} · {{ total }} entries</span>
+  {% if page < pages %}<a class="btn sm" href="?text={{ text|urlencode }}&source={{ source }}&page={{ page + 1 }}">Older</a>{% endif %}</nav>{% endif %}
+{% else %}<div class="empty">Nothing found.</div>{% endif %}
+</section>
+{% endblock %}

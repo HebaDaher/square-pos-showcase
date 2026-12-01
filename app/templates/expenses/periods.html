@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Month-end{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Month-end close</h1><div class="actions"><a class="btn sm" href="{{ url_for('expenses.periods_export', fmt_name='xlsx') }}">Excel</a> <a class="btn sm" href="{{ url_for('expenses.periods_export', fmt_name='pdf') }}">PDF</a></div></div>
+{{ nav(role) }}
+<p class="sub">After reconciling a month, close it. Closed months can't be edited. A late invoice or a correction needs the owner: reopen the month with a reason, or record an adjustment.</p>
+<form class="surface inline-fields" method="post" style="padding:14px;gap:8px;align-items:end"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="close">
+  <label>Month <input type="month" name="month" value="{{ this_month }}" required></label><label style="flex:1 1 240px">Note <input name="reason" style="width:100%"></label><button class="btn primary">Close month</button></form>
+<section class="surface block"><div class="block-head"><h2>Months</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Month</th><th scope="col">State</th><th scope="col">By</th><th scope="col">Reason</th><th scope="col"></th></tr></thead><tbody>
+{% for m, r in state|dictsort(reverse=true) %}<tr><td class="first">{{ m }}</td><td data-label="State">{% if r.action == 'close' %}<span class="st ok">Closed</span>{% else %}<span class="st warn">Reopened</span>{% endif %}</td>
+<td data-label="By">{{ r.email }} · {{ r.at|local }}</td><td data-label="Reason" class="wrap">{{ r.reason }}</td>
+<td data-label="">{% if r.action == 'close' and role == 'owner' %}<form method="post" class="inline-fields" style="gap:6px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="reopen"><input type="hidden" name="month" value="{{ m }}">
+  <input name="reason" placeholder="Reason to reopen" required aria-label="Reason"><button class="btn sm">Reopen</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="5" class="empty">No month closed yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% if role == 'owner' %}
+<form class="surface rows" method="post" aria-label="Adjustment"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="adjust">
+  <div class="row"><div class="label"><h3>Adjustment to a closed month</h3><p>You are recorded as the person who authorised it.</p></div><div class="inline-fields" style="gap:8px">
+    <input type="date" name="adj_date" required aria-label="Date in the closed month">
+    <select name="branch_id" aria-label="Branch">{% for b in branches %}<option value="{{ b.id }}">{{ b.company_name }} · {{ b.name }}</option>{% endfor %}</select>
+    <select name="category_id" aria-label="Category">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <select name="direction" aria-label="Direction"><option value="add">Adds to expenses</option><option value="reduce">Reduces expenses</option></select>
+    <input name="amount" inputmode="decimal" placeholder="Amount" required aria-label="Amount" style="width:110px">
+    <input name="expense_ref" placeholder="Expense reference (optional)" aria-label="Expense reference">
+    <input name="reason" placeholder="Reason" required aria-label="Reason" style="flex:1 1 240px"></div></div>
+  <div class="actions-row"><button class="btn primary">Record adjustment</button></div></form>
+{% endif %}
+<section class="surface block"><div class="block-head"><h2>Adjustments</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Reference</th><th scope="col">Month</th><th scope="col">Branch</th><th scope="col" class="n">Amount</th><th scope="col">Authorised by</th><th scope="col">Reason</th></tr></thead><tbody>
+{% for j in adjustments %}<tr><td class="first">{{ j.ref }}</td><td data-label="Month">{{ j.month }}</td><td data-label="Branch">{{ j.branch_name }}</td><td class="n" data-label="Amount">{{ fmt(j.amount_fils) }}</td><td data-label="By">{{ j.authorized_email }} · {{ j.created_at|local }}</td><td data-label="Reason" class="wrap">{{ j.reason }}</td></tr>
+{% else %}<tr><td colspan="6" class="empty">None.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

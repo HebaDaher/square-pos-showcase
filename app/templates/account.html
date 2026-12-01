@@ -1,0 +1,95 @@
+{% extends "base.html" %}{% block title %}My account{% endblock %}
+{% block body %}
+<div class="page-head"><h1>My account</h1></div>
+<p class="sub">Logged in as <strong>{{ g.user.email }}</strong>{% if is_member() %} · You see the shops {{ owner_email }} shared with you{% endif %}</p>
+
+<div class="surface rows">
+<div class="row" id="email"><div class="label"><h3>Email</h3><p>Used to log in and for password resets.</p></div>
+  <div>
+    <p style="margin-bottom:10px"><strong>{{ g.user.email }}</strong></p>
+    <form method="post" action="{{ url_for('change_email') }}" class="inline-fields">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>New email <input type="email" name="new_email" required autocomplete="email" style="width:260px"></label>
+      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="btn" data-busy="Sending…">Change email</button>
+      <label class="check" style="margin-top:10px"><input type="checkbox" name="logout_others" value="1" checked> Log out of all other devices</label>
+    </form>
+    <p class="help">We send a confirmation link to the new address. Your email changes only after you open it.</p>
+  </div></div>
+{% if not is_member() %}
+<div class="row" id="onedrive"><div class="label"><h3>OneDrive Excel</h3><p>A monthly Excel file in your OneDrive that fills itself in.</p></div>
+  <div>
+  {% if not od_ready %}
+    <span class="st off">Not available yet</span>
+  {% elif od %}
+    <div class="row" style="padding:0;border:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+      <span class="st ok">Connected{% if od.ms_name %} to {{ od.ms_name }}{% endif %}</span>
+      <form method="post" action="{{ url_for('onedrive_update') }}" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm">Update now</button></form>
+      <form method="post" action="{{ url_for('onedrive_disconnect') }}" class="inline" data-confirm="Stop updating your OneDrive Excel files? Files already there stay."><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm danger">Disconnect</button></form>
+    </div>
+    <p class="help">Files: OneDrive → Apps → Square POS Sales (e.g. <em>{{ od_example }}</em>). Last update {{ od.last_upload_at|local if od.last_upload_at else 'not yet' }}{% if od.folder_url %} · <a href="{{ od.folder_url }}" target="_blank" rel="noopener">Open folder</a>{% endif %}.</p>
+    <p class="help">On your Mac: install the OneDrive app, sign in with the same Microsoft account, and choose “Always Keep on This Device” for that folder. Don't type in the file — save a copy for notes.</p>
+    {% if od.last_error %}<div class="notice bad" style="margin-top:10px"><span aria-hidden="true">⚠</span><span>{{ od.last_error }}</span></div>{% endif %}
+  {% else %}
+    <form method="post" action="{{ url_for('onedrive_connect') }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn primary">Connect OneDrive</button></form>
+    <p class="help">You'll sign in on Microsoft's page. This website can only use its own folder (OneDrive → Apps).</p>
+  {% endif %}
+  </div></div>
+{% endif %}
+
+<div class="row" id="twostep"><div class="label"><h3>2-step verification</h3><p>A code from your phone is needed as well as your password.</p></div>
+  <div>
+  {% if mfa_on %}
+    <p><span class="st ok">On</span> <span class="muted small">· {{ recovery_left }} recovery codes left</span></p>
+    <div class="inline-fields">
+      <form method="post" action="{{ url_for('mfa_new_codes') }}" class="inline-fields"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+        <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+        <button class="btn">New recovery codes</button></form>
+    </div>
+    <form method="post" action="{{ url_for('mfa_disable') }}" class="inline-fields" style="margin-top:14px" data-confirm="Switch off 2-step verification? Your account will be protected by the password only.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+      <label>Current code <input name="code" inputmode="numeric" autocomplete="one-time-code" required style="width:130px"></label>
+      <button class="btn danger">Switch off</button></form>
+  {% else %}
+    <p><span class="st off">Off</span>{% if not is_member() %} <span class="small muted">· recommended for shop owners</span>{% endif %}</p>
+    <form method="post" action="{{ url_for('mfa_start') }}" class="inline-fields"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="btn primary">Set up</button></form>
+  {% endif %}
+  </div></div>
+
+<div class="row" id="password"><div class="label"><h3>Password</h3><p>At least 8 characters.</p></div>
+  <form method="post" action="{{ url_for('change_password') }}" style="max-width:340px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Current password <input type="password" name="current_password" required autocomplete="current-password"></label>
+    <label style="margin-top:10px">New password <input type="password" name="new_password" required minlength="8" autocomplete="new-password"></label>
+    <label style="margin-top:10px">New password again <input type="password" name="new_password2" required minlength="8" autocomplete="new-password"></label>
+    <label class="check" style="margin-top:10px"><input type="checkbox" name="logout_others" value="1" checked> Log out of all other devices</label>
+    <button class="btn primary" style="margin-top:8px;display:flex">Change password</button>
+  </form></div>
+</div>
+
+<section class="surface block" id="devices" aria-labelledby="dev-h">
+  <div class="block-head"><h2 id="dev-h">Logged-in devices</h2></div>
+  <div class="block-body inline-fields" style="align-items:center;justify-content:space-between">
+    <span>{% if other_devices %}<strong>{{ other_devices }}</strong> other device(s) or browser(s) are logged in to your account.{% else %}Only this device is logged in.{% endif %}</span>
+    <form method="post" action="{{ url_for('logout_others') }}" class="inline" data-confirm="Log out of all other devices? This one stays logged in.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn" {{ 'disabled' if not other_devices }}>Log out other devices</button></form>
+  </div>
+</section>
+
+<section class="surface block danger-zone" id="delete" aria-labelledby="del-h">
+  <div class="block-head"><h2 id="del-h">Delete my account</h2></div>
+  <div class="block-body">
+    <p class="small muted">{% if is_member() %}Removes your login. The shops and their sales are not affected.{% else %}Cancels access to your Square accounts and OneDrive, removes your team, and erases your shops and sales from this website. This can't be undone.{% endif %}</p>
+    <form method="post" action="{{ url_for('delete_me') }}" class="inline-fields" data-confirm="Delete your account and ALL your data? This cannot be undone.">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <label>Type DELETE <input name="confirm" required autocomplete="off" style="width:120px"></label>
+      <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+      <button class="btn danger">Delete my account</button>
+    </form>
+  </div>
+</section>
+{% if is_owner() %}<p class="help" style="margin-top:14px">Website owner — Microsoft app redirect URL: <code>{{ od_redirect }}</code></p>{% endif %}
+{% endblock %}

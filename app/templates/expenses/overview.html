@@ -1,0 +1,28 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% from "expenses/_charts.html" import pairs %}{% block title %}Sales vs expenses{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Sales vs expenses</h1><div class="actions"><a class="btn sm" href="{{ url_for('expenses.classify', **{'from': ov.from, 'to': ov.to}) }}">Classify payments</a> <a class="btn sm" href="{{ url_for('expenses.overview_export', fmt_name='xlsx') }}?{{ qs }}">Excel</a> <a class="btn sm" href="{{ url_for('expenses.overview_export', fmt_name='pdf') }}?{{ qs }}">PDF</a></div></div>
+{{ nav(role) }}
+<p class="sub">Every completed sale counted once, whatever the payment type, after the refunds linked to it, and approved expenses, for {{ ov.from }} to {{ ov.to }}. Gift cards count when they are spent, not when bought or reloaded. The operating result is total sales minus approved expenses. <strong>This is not net profit</strong>: final net profit is shown only once all accounting information is available and verified.</p>
+<form class="surface" method="get" style="padding:14px;margin-bottom:12px">
+  <div class="inline-fields" style="gap:8px;align-items:end"><label>From <input type="date" name="from" value="{{ ov.from }}"></label><label>To <input type="date" name="to" value="{{ ov.to }}"></label><button class="btn primary sm">Show</button></div>
+  <details style="margin-top:10px"{% if sel_branches or sel_companies %} open{% endif %}><summary>Companies and branches (none ticked = all)</summary>
+    <div class="checks" style="margin-top:8px">{% for c in companies %}<label class="check"><input type="checkbox" name="company" value="{{ c.id }}" {{ 'checked' if c.id in sel_companies }}> {{ c.name }}</label>{% endfor %}</div>
+    <div class="checks" style="margin-top:8px">{% for b in report_branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in sel_branches }}> {{ b.company_name }} · {{ b.name }}</label>{% endfor %}</div>
+  </details>
+</form>
+{% for f in ov.flags %}<div class="flash info" role="status"><span>ℹ</span><span>{{ f }}</span></div>{% endfor %}
+<div class="kpis" style="margin:14px 0">
+  <div class="kpi surface" style="padding:14px"><div class="muted">Total sales (all payment types, after refunds)</div><div style="font-size:22px;font-weight:600" id="sales">{{ cur }} {{ fmt(ov.sales) }}</div><div class="muted">net cash + card on the sales dashboard: {{ fmt(ov.sales_detail.net_cash_card) }}</div></div>
+  <div class="kpi surface" style="padding:14px"><div class="muted">Approved expenses</div><div style="font-size:22px;font-weight:600" id="expenses">{{ cur }} {{ fmt(ov.expenses) }}</div><div class="muted">of which shared: {{ fmt(ov.shared) }}</div></div>
+  <div class="kpi surface" style="padding:14px"><div class="muted">Operating result</div><div style="font-size:22px;font-weight:600" id="result">{{ cur }} {{ fmt(ov.result) }}</div></div>
+</div>
+{% set d = ov.sales_detail %}
+<section class="surface block"><div class="block-head"><h2>Sales by payment type</h2></div><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Payment type</th><th scope="col" class="n">Payments</th><th scope="col" class="n">Refunds</th><th scope="col" class="n">Net</th><th scope="col">Counted as sales</th></tr></thead><tbody>
+{% for k in BUCKETS %}<tr><td class="first">{{ BUCKET_NAMES[k] }}</td><td class="n" data-label="Payments">{{ fmt(d[k]) }}</td><td class="n" data-label="Refunds">{{ fmt(d['ref_' ~ k]) }}</td><td class="n" data-label="Net" id="net-{{ k }}">{{ fmt(d['net_' ~ k]) }}</td><td data-label="Counted">{{ 'Yes' if k in COUNTED else ('No: classify first' if k == 'needs_review' else 'No: not a sale') }}</td></tr>{% endfor %}
+</tbody></table></div></section>
+{% set chart_rows = [] %}{% for r in ov.rows %}{% set _ = chart_rows.append((r.b.company_name ~ ' · ' ~ r.b.name, r.sales, r.expenses)) %}{% endfor %}
+<section class="surface block" style="padding:14px"><div class="block-head"><h2>Sales and expenses by branch</h2></div>{{ pairs(chart_rows, fmt, cur, 'Sales', 'Approved expenses') }}</section>
+<section class="surface block"><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Branch</th><th scope="col" class="n">Total sales</th><th scope="col" class="n">Expenses</th><th scope="col" class="n">Operating result</th><th scope="col" class="n">Needs review (not included)</th></tr></thead><tbody>
+{% for r in ov.rows %}<tr><td class="first">{{ r.b.company_name }} · {{ r.b.name }}</td><td class="n" data-label="Total sales">{{ fmt(r.sales) if r.sales is not none else 'not a Square shop' }}</td><td class="n" data-label="Expenses">{{ fmt(r.expenses) }}</td>
+<td class="n" data-label="Result">{{ fmt(r.result) if r.result is not none else '—' }}</td><td class="n" data-label="Needs review">{{ fmt(r.detail.net_needs_review) if r.detail else '—' }}{% for c, v in r.other_currencies.items() %}<div class="muted">{{ c }} {{ fmt(v.total) }} (not added)</div>{% endfor %}</td></tr>{% else %}<tr><td colspan="5" class="empty">No branches yet.</td></tr>{% endfor %}</tbody></table></div></section>
+{% endblock %}

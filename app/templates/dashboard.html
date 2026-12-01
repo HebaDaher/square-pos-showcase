@@ -1,0 +1,208 @@
+{% extends "base.html" %}{% block title %}Dashboard{% endblock %}
+{% block body %}
+{% set visible_shops = shops|selectattr('in_reports')|list %}
+{% set hidden_shops = shops|rejectattr('in_reports')|list %}
+{% set visible_acc = visible_shops|map(attribute='account_id')|list %}
+{% set ns = namespace(cards=[]) %}{% for c in cards %}{% if (not f.shop or c.shop.id|string == f.shop) and (not f.account or c.shop.account_id|string == f.account) %}{% set ns.cards = ns.cards + [c] %}{% endif %}{% endfor %}{% set cards = ns.cards %}
+{% macro amt(v, cur) %}{{ (v|money(cur)).rsplit(' ', 1)[0] }}{% endmacro %}
+{% macro big(v, cur) %}{{ amt(v, cur) }}<small>{{ cur }}</small>{% endmacro %}
+{% macro delta(new, old, cur, show_amount=true) %}{% set n = new|float %}{% set o = old|float %}
+  {%- if o == 0 and n == 0 %}<span class="chg flat">No change</span>
+  {%- elif o == 0 %}<span class="chg up">▲ New</span>
+  {%- else %}{% set p = (n - o) / o * 100 %}<span class="chg {{ 'up' if n > o else ('down' if n < o else 'flat') }}">{{ '▲' if n > o else ('▼' if n < o else '=') }} {{ '%+.1f'|format(p) }}%{% if show_amount %} <span class="chg-amt">({{ '+' if n >= o else '−' }}{{ ((n - o)|abs)|money(cur) }})</span>{% endif %}</span>
+  {%- endif %}{% endmacro %}
+{% macro status(s) %}{% if s.status == 'disconnected' %}<span class="st off">Disconnected</span>{% elif s.last_error %}<span class="st bad">Failed</span>{% elif s.last_success_at %}<span class="st ok">Up to date</span>{% else %}<span class="st warn">First sync pending</span>{% endif %}{% endmacro %}
+
+<div class="page-head">
+  <h1>Dashboard</h1>
+  <div class="actions">
+    <a class="btn" href="{{ url_for('export_page') }}">Download Excel</a>
+    {% if not is_member() %}
+    <form method="post" action="{{ url_for('sync_now', **request.args) }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <button class="btn primary" id="syncbtn" data-busy="Starting…" {{ 'disabled' if running }}>{{ 'Syncing…' if running else 'Sync now' }}</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
+<div class="page-meta" role="status">
+  {% if live.enabled and live.running %}<span class="st ok live">Live{% if live.last_check_uae %} · checked {{ live.last_check_uae[11:16] }}{% endif %}</span>
+  {% elif live.enabled %}<span class="st warn">Live check starting</span>{% else %}<span class="st off">Live check off</span>{% endif %}
+  <span>Next collection <strong>{{ next_run }}</strong></span>
+  {% if last_run %}<span>Last full sync {{ last_run.finished_at|local if last_run.finished_at else 'in progress' }}{% if last_run.status == 'error' %} <span class="bad">with problems</span>{% endif %}</span>{% endif %}
+</div>
+
+{% if is_owner() and backup_state.message and backup_state.message.startswith('Last backup FAILED') %}<div class="notice bad" role="alert"><span aria-hidden="true">⚠</span><span class="grow">{{ backup_state.message }}</span><a href="{{ url_for('site_status') }}">Status</a></div>{% endif %}
+{% if running %}<div class="running" id="runningbox" role="status">Collecting sales from Square. This page refreshes when it's done.</div>{% endif %}
+{% if review_count %}<div class="notice warn"><span aria-hidden="true">⚠</span><span class="grow">{{ review_count }} payment(s) or refund(s) have no cash/card type from Square and are counted as Other.</span><a href="{{ url_for('review') }}">Review</a></div>{% endif %}
+
+{% if not is_member() %}
+  {% if not steps.square %}
+  <div class="setup"><div class="grow"><strong>Get started: connect your first Square account</strong><div class="steps-mini">Sign in on Square's page and allow read-only access.</div></div><a class="btn primary" href="{{ url_for('accounts') }}">Connect Square</a></div>
+  {% elif not steps.names %}
+  <div class="setup"><div class="grow"><strong>Name your shops</strong><div class="steps-mini">These names appear in your Excel files.</div></div><a class="btn" href="{{ url_for('accounts') }}">Name shops</a></div>
+  {% elif steps.onedrive_possible and not steps.onedrive %}
+  <div class="setup"><div class="grow"><strong>Get a monthly Excel file that fills itself in</strong><div class="steps-mini">Connect OneDrive once — no downloads needed after that.</div></div><a class="btn" href="{{ url_for('account') }}#onedrive">Connect OneDrive</a></div>
+  {% endif %}
+{% endif %}
+
+{% macro keep(names) %}{% for n in names %}{% if f[n] %}<input type="hidden" name="{{ n }}" value="{{ f[n] }}">{% endif %}{% endfor %}{% endmacro %}
+<section class="surface filters" aria-label="Choose what to show">
+  <div class="frow">
+    <div class="flabel">Period</div>
+    <div class="fbody">
+      <nav class="chips" aria-label="Period">{% for p in periods %}<a class="chip" href="{{ p.url }}"{% if p.on %} aria-current="true"{% endif %}>{{ p.label }}</a>{% endfor %}</nav>
+      {% if periods[-1].on %}
+      <form class="fcustom" method="get" aria-label="Custom period">
+        {{ keep(['shop', 'account', 'compare']) }}{% if f.compare == 'custom' %}{{ keep(['cfrom', 'cto']) }}{% endif %}<input type="hidden" name="p" value="custom">
+        <label>From <input type="date" name="from" value="{{ f['from'] }}" required></label>
+        <label>To <input type="date" name="to" value="{{ f.to }}" required></label>
+        <button class="btn primary">Show</button>
+      </form>
+      {% endif %}
+      <p class="fsummary"><strong>{{ f['from']|nice_date }} – {{ f.to|nice_date }}</strong></p>
+    </div>
+  </div>
+  <div class="frow">
+    <div class="flabel">Compare</div>
+    <div class="fbody">
+      <nav class="chips" aria-label="Compare with">{% for c in compares %}<a class="chip" href="{{ c.url }}"{% if c.on %} aria-current="true"{% endif %}>{{ c.label }}</a>{% endfor %}</nav>
+      {% if f.compare == 'custom' %}
+      <form class="fcustom" method="get" aria-label="Dates to compare with">
+        {{ keep(['from', 'to', 'shop', 'account', 'p']) }}<input type="hidden" name="compare" value="custom">
+        <label>Compare from <input type="date" name="cfrom" value="{{ f.cfrom }}" required></label>
+        <label>Compare to <input type="date" name="cto" value="{{ f.cto }}" required></label>
+        <button class="btn primary">Compare</button>
+      </form>
+      {% endif %}
+      {% if cmp %}<p class="fsummary">{% if cmp.to_today %}{{ f['from']|nice_date }} – {{ today|nice_date }} (so far){% else %}This period{% endif %} vs <strong>{{ cmp['from']|nice_date }} – {{ cmp.to|nice_date }}</strong></p>
+      {% elif not f.compare %}<p class="fsummary muted">Turn on to see increases and decreases.</p>{% endif %}
+    </div>
+  </div>
+  <div class="frow">
+    <div class="flabel">Shops</div>
+    <div class="fbody">
+      <form class="fshops" method="get" aria-label="Shops">
+        {{ keep(['from', 'to', 'compare', 'cfrom', 'cto', 'p']) }}
+        <label class="visually-hidden" for="f-shop">Shop</label>
+        <select name="shop" id="f-shop" data-autosubmit><option value="">All shops</option>
+          {% for s in visible_shops %}<option value="{{ s.id }}" {{ 'selected' if f.shop == s.id|string }}>{{ s.display_name }}</option>{% endfor %}
+          {% if hidden_shops %}<optgroup label="Hidden shops">{% for s in hidden_shops %}<option value="{{ s.id }}" {{ 'selected' if f.shop == s.id|string }}>{{ s.display_name }} (hidden)</option>{% endfor %}</optgroup>{% endif %}
+        </select>
+        {% if accounts|length > 1 %}
+        <label class="visually-hidden" for="f-acc">Square account</label>
+        <select name="account" id="f-acc" data-autosubmit><option value="">All Square accounts</option>
+          {% for a in accounts %}{% if a.id in visible_acc or f.account == a.id|string %}<option value="{{ a.id }}" {{ 'selected' if f.account == a.id|string }}>{{ a.display_name }}</option>{% endif %}{% endfor %}</select>
+        {% endif %}
+        <button class="btn js-hide">Apply</button>
+        {% if request.args %}<a class="btn link" href="{{ url_for('dashboard') }}">Reset all</a>{% endif %}
+      </form>
+    </div>
+  </div>
+</section>
+
+{% if missing %}
+<div class="notice info"><span aria-hidden="true">ℹ</span><span class="grow">Sales are only stored from these dates, so earlier days show 0:
+  {% for m in missing %}<strong>{{ m.shop }}</strong> (from {{ m.since|nice_date }}){{ ', ' if not loop.last }}{% endfor %}.</span>
+  {% if not is_member() %}<a href="{{ url_for('accounts') }}">Import older sales</a>{% endif %}</div>
+{% endif %}
+
+<div id="overview">{# ---- headline figures, one row per currency ---- #}
+{% if not totals %}<div class="surface empty">No completed sales between {{ f['from']|nice_date }} and {{ f.to|nice_date }}.</div>{% endif %}
+{% for cur, t in totals.items() %}
+  {% set today_sum = cards|selectattr('currency', 'equalto', cur)|sum(attribute='today') %}
+  {% set cc = t.cash_card|float %}{% set ct = cmp.totals.get(cur) if cmp else None %}
+  <section class="kpis" aria-label="Totals in {{ cur }}">
+    <div class="kpi lead"><div class="k">Today so far</div><div class="v">{{ big(today_sum, cur) }}</div><div class="d">{{ today|nice_date }}</div></div>
+    <div class="kpi"><div class="k"><span class="sw" style="background:var(--cash)" aria-hidden="true"></span>Cash</div><div class="v">{{ big(t.cash, cur) }}</div><div class="d">{% if ct %}{{ delta(t.cash, ct.cash, cur) }}{% elif cc > 0 %}{{ (t.cash|float/cc*100)|round|int }}% of sales{% else %}&nbsp;{% endif %}</div></div>
+    <div class="kpi"><div class="k"><span class="sw" style="background:var(--card)" aria-hidden="true"></span>Card</div><div class="v">{{ big(t.card, cur) }}</div><div class="d">{% if ct %}{{ delta(t.card, ct.card, cur) }}{% elif cc > 0 %}{{ (t.card|float/cc*100)|round|int }}% of sales{% else %}&nbsp;{% endif %}</div></div>
+    <div class="kpi"><div class="k">Cash + card</div><div class="v">{{ big(t.cash_card, cur) }}</div><div class="d">{% if ct %}{{ delta(t.cash_card, ct.cash_card, cur) }}{% else %}{% set rf = t.ref_cash + t.ref_card %}{% if rf %}Refunds −{{ rf|money(cur) }}{% else %}No refunds{% endif %}{% endif %}</div>
+      {% if ct %}<div class="d was">Was {{ ct.cash_card|money(cur) }}</div>{% endif %}</div>
+    <div class="kpi"><div class="k">Net after refunds</div><div class="v">{{ big(t.net_cash_card, cur) }}</div><div class="d">{% if ct %}{{ delta(t.net_cash_card, ct.net_cash_card, cur) }}{% else %}Other / unclassified {{ t.other|money(cur) }}{% endif %}</div>
+      {% if ct %}<div class="d was">Was {{ ct.net_cash_card|money(cur) }}</div>{% endif %}</div>
+  </section>
+{% endfor %}
+{% if fx %}
+  <section class="kpis" aria-label="All currencies in {{ fx.base }}">
+    <div class="kpi lead"><div class="k">All currencies in {{ fx.base }}</div><div class="d">Your fixed rates</div></div>
+    <div class="kpi"><div class="k">Cash + card</div><div class="v">{{ '{:,.2f}'.format(fx['values']['cash_card']) }}<small>{{ fx.base }}</small></div></div>
+    <div class="kpi"><div class="k">Refunds</div><div class="v">{{ '{:,.2f}'.format(fx['values']['ref_total']) }}<small>{{ fx.base }}</small></div></div>
+    <div class="kpi"><div class="k">Net after refunds</div><div class="v">{{ '{:,.2f}'.format(fx['values']['net_cash_card']) }}<small>{{ fx.base }}</small></div>
+      {% if fx.missing %}<div class="d err">No rate for {{ fx.missing|join(', ') }} — not included</div>{% endif %}</div>
+  </section>
+{% endif %}
+
+</div>
+{% macro compact(v) %}{% if v >= 1000000 %}{{ '%.1f'|format(v / 1000000) }}M{% elif v >= 1000 %}{{ '%g'|format((v / 1000)|round(1)) }}k{% else %}{{ v|round|int }}{% endif %}{% endmacro %}
+{% if chart %}
+{% set n = chart.points|length %}
+{% set every = ((n / 10)|round(0, 'ceil'))|int if n > 12 else 1 %}
+<section class="surface block chart-block" id="trend" aria-labelledby="trend-h">
+  <div class="block-head">
+    <h2 id="trend-h">{{ {'day': 'Daily', 'week': 'Weekly', 'month': 'Monthly'}[chart.unit] }} sales <span class="hint">({{ chart.cur }})</span></h2>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw" style="background:var(--cash)"></i>Cash</span>
+      <span><i class="sw" style="background:var(--card)"></i>Card</span>
+      {% if chart.compare %}<span><i class="ln"></i>Compared period</span>{% endif %}
+    </div>
+  </div>
+  <div class="chart" aria-hidden="true">
+    <div class="yaxis">{% for i in range(((chart.max / chart.step)|round|int) + 1) %}<span style="bottom:{{ (i * chart.step / chart.max * 100)|round(2) }}%">{{ compact(i * chart.step) }}</span>{% endfor %}</div>
+    <div class="plot">
+      {% for i in range(((chart.max / chart.step)|round|int) + 1) %}<i class="grid" style="bottom:{{ (i * chart.step / chart.max * 100)|round(2) }}%"></i>{% endfor %}
+      <div class="bars">
+        {% for p in chart.points %}
+        <div class="col{{ ' future' if p.future }}" tabindex="-1"
+             data-tip="{{ p.label }}|Cash {{ '{:,.2f}'.format(p.cash) }}|Card {{ '{:,.2f}'.format(p.card) }}|Total {{ '{:,.2f}'.format(p.total) }}{% if p.cmp is not none %}|Compared {{ '{:,.2f}'.format(p.cmp) }}{% endif %}">
+          <div class="bstack" style="height:{{ (p.total / chart.max * 100)|round(2) }}%">
+            {% if p.card %}<i class="seg-card" style="flex-grow:{{ p.card }}"></i>{% endif %}
+            {% if p.cash %}<i class="seg-cash" style="flex-grow:{{ p.cash }}"></i>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% if chart.compare %}
+      <svg class="cmpline" viewBox="0 0 {{ n }} 100" preserveAspectRatio="none" focusable="false">
+        <polyline points="{% for p in chart.points %}{% if p.cmp is not none %}{{ loop.index0 + 0.5 }},{{ (100 - p.cmp / chart.max * 100)|round(2) }} {% endif %}{% endfor %}" vector-effect="non-scaling-stroke"></polyline>
+      </svg>
+      {% endif %}
+    </div>
+    <div class="xaxis">{% for p in chart.points %}<span>{{ p.short if loop.index0 % every == 0 else '' }}</span>{% endfor %}</div>
+  </div>
+  <div class="visually-hidden"><table><caption>{{ chart.unit|capitalize }} sales in {{ chart.cur }}</caption>
+    <thead><tr><th>Date</th><th>Cash</th><th>Card</th><th>Total</th>{% if chart.compare %}<th>Compared period</th>{% endif %}</tr></thead>
+    <tbody>{% for p in chart.points %}<tr><td>{{ p.label }}</td><td>{{ '{:,.2f}'.format(p.cash) }}</td><td>{{ '{:,.2f}'.format(p.card) }}</td><td>{{ '{:,.2f}'.format(p.total) }}</td>{% if chart.compare %}<td>{{ '{:,.2f}'.format(p.cmp or 0) }}</td>{% endif %}</tr>{% endfor %}</tbody>
+  </table></div>
+  <div class="chart-tip" hidden></div>
+</section>
+{% endif %}
+{# ---- one row per shop ---- #}
+<section class="surface block" id="shops" aria-labelledby="shops-h">
+  <div class="block-head"><h2 id="shops-h">Shops</h2>
+    <span class="hint">{{ f['from']|nice_date }} – {{ f.to|nice_date }}{% if hidden_shops and not f.shop %} · {{ hidden_shops|length }} hidden{% if not is_member() %} (<a href="{{ url_for('accounts') }}">manage</a>){% endif %}{% endif %}</span></div>
+  {% if cards %}
+  <div class="tablewrap"><table class="stack cards-sm">
+    <thead><tr><th scope="col">Shop</th><th scope="col">Status · Last successful sync</th><th scope="col" class="n">Today so far</th><th scope="col" class="n">Cash</th><th scope="col" class="n">Card</th><th scope="col" class="n">Total</th>{% if cmp %}<th scope="col" class="n">Compared period</th><th scope="col" class="n">Change</th>{% endif %}<th scope="col">Currency</th></tr></thead>
+    <tbody>
+    {% for c in cards %}
+      <tr><td class="first strong" id="shop{{ c.shop.id }}">{{ c.shop.display_name }}<span class="sub2">{{ c.shop.account_name }}<span class="phone-only"> · {{ c.currency }}</span></span></td>
+        <td data-label="Status" class="wrap span">{{ status(c.shop) }}<span class="sub2">{{ c.shop.last_success_at|local }}</span>
+          {% if c.shop.last_error %}<div class="err">{{ c.shop.last_error }}</div>{% endif %}
+          {% if c.next %}<div class="next">{{ c.next }}</div>{% endif %}</td>
+        <td class="n strong" data-label="Today so far">{{ amt(c.today, c.currency) }}</td>
+        <td class="n" data-label="Cash">{{ amt(c.cash, c.currency) }}</td>
+        <td class="n" data-label="Card">{{ amt(c.card, c.currency) }}</td>
+        <td class="n strong" data-label="Total">{{ amt(c.total, c.currency) }}</td>
+        {% if cmp %}{% set was = cmp.by_shop.get(c.shop.id, 0) %}
+        <td class="n muted" data-label="Compared period">{{ amt(was, c.currency) }}</td>
+        <td class="n" data-label="Change">{{ delta(c.total, was, c.currency, false) }}</td>{% endif %}
+        <td class="muted cur" data-label="Currency">{{ c.currency }}</td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  {% else %}
+  <div class="empty">{% if is_member() %}No shops have been shared with you yet. Ask the shop owner.{% else %}No shops yet. <a href="{{ url_for('accounts') }}">Connect a Square account</a>.{% endif %}</div>
+  {% endif %}
+</section>
+
+{% endblock %}
+{% block scripts %}{% if running %}<span hidden data-poll="{{ url_for('status_json') }}"></span>{% endif %}{% endblock %}

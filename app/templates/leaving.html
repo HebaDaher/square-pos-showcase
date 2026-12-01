@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+{# A normal page change (not a form) so the other site's own sign-in redirects aren't blocked by form-action #}
+<meta http-equiv="refresh" content="0;url={{ url }}">
+<meta name="referrer" content="no-referrer">
+<title>Opening {{ where }} · Square Point of Sale (POS)</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<main class="plain-main" id="main">
+  <div class="panel narrow" role="status">
+    <h1>Opening {{ where }}…</h1>
+    <p class="sub">Sign in on {{ where }}'s page and approve access. You'll come back here afterwards.</p>
+    <p><a class="btn primary" id="leave" href="{{ url }}">Continue to {{ where }}</a></p>
+  </div>
+</main>
+</body></html>

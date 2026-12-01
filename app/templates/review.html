@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% block title %}Needs review{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Needs review</h1><div class="actions"><a class="btn" href="{{ url_for('dashboard') }}">Dashboard</a></div></div>
+<p class="sub">Square gave no cash or card type for these, so they are counted as Other. Look each one up in Square by its ID.</p>
+<section class="surface">
+{% if items %}
+<div class="tablewrap"><table class="stack">
+<thead><tr><th scope="col">Business date</th><th scope="col">Shop</th><th scope="col">Type</th><th scope="col">Square ID</th><th scope="col" class="n">Amount</th><th scope="col">Reason</th></tr></thead>
+<tbody>
+{% for it in items %}
+<tr><td class="first">{{ it.date|nice_date }}</td><td data-label="Shop">{{ it.shop }}<span class="sub2">{{ it.account }}</span></td><td data-label="Type">{{ it.kind }}</td>
+<td data-label="Square ID"><code>{{ it.id }}</code></td><td class="n" data-label="Amount">{{ it.amount|money(it.currency) }}</td><td class="wrap muted" data-label="Reason">{{ it.reason }}</td></tr>
+{% endfor %}
+</tbody></table></div>
+{% else %}<div class="empty"><span class="ok">✓</span> Nothing to review — every payment and refund has a known type.</div>{% endif %}
+</section>
+{% endblock %}

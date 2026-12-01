@@ -1,0 +1,30 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Expense people{% endblock %}
+{% macro branch_choices(checked=()) %}<div class="checks">{% for b in branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in checked }}> {{ b.company_name }} · {{ b.name }}</label>{% endfor %}</div>{% endmacro %}
+{% macro role_choice(cur_role) %}<select name="role" aria-label="Expense role"><option value="">No expense access</option>{% for k, t in ROLE_NAMES.items() if k != 'owner' %}<option value="{{ k }}" {{ 'selected' if cur_role == k }}>{{ t }}</option>{% endfor %}</select>{% endmacro %}
+{% block body %}
+<div class="page-head"><h1>Who can use expenses</h1></div>
+{{ nav(role) }}
+<details class="surface" style="padding:12px 14px;margin-bottom:14px"><summary>What each role and access means</summary>
+  <dl>{% for k, t in ROLE_NAMES.items() if k != 'owner' %}<dt><strong>{{ t }}</strong></dt><dd class="muted">{{ ROLE_HELP[k] }}</dd>{% endfor %}
+  <dt><strong>Payroll access</strong></dt><dd class="muted">{{ EXTRA_HELP.payroll }}</dd>
+  <dt><strong>Partner accounts access</strong></dt><dd class="muted">{{ EXTRA_HELP.partner }}</dd></dl></details>
+<p class="sub">Sales access and expense access are separate. Branch Managers and Expense Staff enter expenses for their branches; Accountants review them. Nobody can approve their own expense.</p>
+{% if not branches %}<div class="surface empty">Add companies and branches first. <a href="{{ url_for('expenses.setup') }}">Expense setup</a></div>{% else %}
+<form class="surface rows" method="post" aria-label="Invite for expenses only"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="invite">
+  <div class="row"><div class="label"><h3>Invite someone for expenses only</h3><p>They won't see sales. To give sales too, invite them on the Team page first.</p></div>
+    <div><input type="email" name="email" required aria-label="Their email" style="width:min(100%,340px)"> {{ role_choice('manager') }}</div></div>
+  <div class="row"><div class="label"><h3>Their branches</h3></div><div>{{ branch_choices() }}
+    <label class="check"><input type="checkbox" name="payroll" value="1"> Payroll access</label></div></div>
+  <div class="actions-row"><button class="btn primary">Send invitation</button></div>
+</form>
+<section class="surface block"><div class="block-head"><h2>Your team</h2></div>
+{% for p in people %}<form method="post" class="rows" style="border-bottom:1px solid var(--line)"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="member_id" value="{{ p.u.id }}">
+  <div class="row"><div class="label"><h3>{{ p.u.email }}</h3><p>{{ 'Can see sales' if p.u.sales_access and p.has_shops else 'Expenses only' }}</p></div><div>
+    {{ role_choice(p.u.expense_role) }} {{ branch_choices(p.branches) }}
+    <div class="checks"><label class="check"><input type="checkbox" name="sales" value="1" {{ 'checked' if p.u.sales_access and p.has_shops }} {{ 'disabled' if not p.has_shops }}> Sales access{% if not p.has_shops %} (give shops on the Team page){% endif %}</label>
+    <label class="check"><input type="checkbox" name="payroll" value="1" {{ 'checked' if p.u.payroll_access }}> Payroll access</label>
+    <label class="check"><input type="checkbox" name="partner" value="1" {{ 'checked' if p.u.partner_access }}> Partner accounts access</label></div>
+    <button class="btn sm">Save</button></div></div></form>
+{% else %}<div class="empty">Nobody yet.</div>{% endfor %}
+</section>{% endif %}
+{% endblock %}

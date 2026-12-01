@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav, pager %}{% block title %}Classify payments{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Classify payments</h1><div class="actions"><a class="btn sm" href="{{ url_for('expenses.overview', **{'from': dfrom, 'to': dto}) }}">Sales vs expenses</a></div></div>
+{{ nav(role) }}
+<p class="sub">Every completed sale counts once, whatever the payment type. Gift cards count when they are spent, not when they are bought or reloaded. Mark a gift card load or a transfer between your own accounts here so it is left out. Square payouts are not payments and never appear here. The sales dashboard itself is not changed.</p>
+<form class="surface inline-fields" method="get" style="padding:14px;gap:10px;align-items:end;margin-bottom:12px">
+  <label>From <input type="date" name="from" value="{{ dfrom }}"></label><label>To <input type="date" name="to" value="{{ dto }}"></label>
+  <label>Show <select name="show">{% for k, t in [('review','Needs review'),('other','Gift cards, wallets, transfers'),('cashcard','Cash and card'),('marked','Already classified'),('all','All payments')] %}<option value="{{ k }}" {{ 'selected' if show == k }}>{{ t }}</option>{% endfor %}</select></label>
+  <button class="btn sm">Show</button></form>
+<section class="surface block"><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Date</th><th scope="col">Shop</th><th scope="col">Payment type</th><th scope="col" class="n">Amount</th><th scope="col">Counts as</th><th scope="col">What was it?</th></tr></thead><tbody>
+{% for r in rows %}<tr><td class="first">{{ r.p.business_date }}</td><td data-label="Shop">{{ r.shop }}<div class="faint"><code>{{ r.p.payment_id }}</code></div></td>
+<td data-label="Type">{{ r.p.detail or r.p.source_type or 'no type from Square' }}</td><td class="n" data-label="Amount">{{ r.p.currency }} {{ fmt(r.p.amount) }}</td>
+<td data-label="Counts as">{{ BUCKET_NAMES[r.bucket] }}{% if r.p.kind %}<div class="muted">marked by {{ r.p.class_email }}{% if r.p.class_reason %}: {{ r.p.class_reason }}{% endif %}</div>{% endif %}</td>
+<td data-label="What was it?"><form method="post" class="inline-fields" style="gap:6px"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="payment_id" value="{{ r.p.payment_id }}">
+  <select name="kind" aria-label="What was it">{% for k, t in SALE_CLASSES.items() %}<option value="{{ k }}" {{ 'selected' if r.p.kind == k }}>{{ t }}</option>{% endfor %}{% if r.p.kind %}<option value="clear">Undo my choice</option>{% endif %}</select>
+  <input name="reason" placeholder="Reason / reference" aria-label="Reason" style="width:160px"><button class="btn sm">Save</button></form></td></tr>
+{% else %}<tr><td colspan="6" class="empty">Nothing here.</td></tr>{% endfor %}</tbody></table></div>{{ pager(page, pages, total_rows) }}</section>
+{% endblock %}

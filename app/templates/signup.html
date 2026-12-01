@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block title %}Create account{% endblock %}
+{% block body %}
+<div class="panel narrow">
+  <h1>Create your account</h1>
+  <p class="sub">Enter your email. We'll send you a link to confirm it and choose your password.</p>
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Email <input type="email" name="email" value="{{ email }}" required autocomplete="email" autofocus></label>
+    <label class="check"><input type="checkbox" name="agree" value="1" required> I have read the <a href="{{ url_for('privacy') }}" target="_blank">privacy notice</a></label>
+    <p><button class="btn primary big wide">Create account</button></p>
+  </form>
+  <p class="small">Already have an account? <a href="{{ url_for('login') }}">Log in</a></p>
+</div>
+{% endblock %}

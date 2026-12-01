@@ -1,0 +1,127 @@
+{% extends "base.html" %}{% block title %}Excel{% endblock %}
+{% block body %}
+{% set visible_shops = shops|selectattr('in_reports')|list %}
+{% set hidden_shops = shops|rejectattr('in_reports')|list %}
+{% set period_names = {'day':'Day','week':'Week','month':'Month','year':'Year'} %}
+{% macro rows_per() %}<div class="seg" role="radiogroup" aria-label="One row per">{% for k, v in periods.items() %}<label><input type="radio" name="period" value="{{ k }}" {{ 'checked' if k == 'day' }}><span>{{ period_names[k] }}</span></label>{% endfor %}</div>{% endmacro %}
+{% macro amounts() %}<div class="seg" role="radiogroup" aria-label="Amounts">
+  <label><input type="radio" name="refunds" value="before" checked><span>Sales as taken</span></label>
+  <label><input type="radio" name="refunds" value="after"><span>Minus cash &amp; card refunds</span></label></div>{% endmacro %}
+
+<div class="page-head"><h1>Excel</h1>
+  {% if not is_member() and onedrive_available() %}<div class="actions"><a class="btn" href="{{ url_for('account') }}#onedrive">OneDrive monthly file</a></div>{% endif %}</div>
+<p class="sub">Each sheet has one group per shop with Cash Payment, Card Payment and Total Payment, plus a Total for all shops.</p>
+
+{% if not is_member() %}
+<nav class="tabs" role="tablist" aria-label="Excel options">
+  <a href="#download" role="tab" id="tab-download" aria-controls="download" aria-selected="true">Download a file</a>
+  <a href="#live" role="tab" id="tab-live" aria-controls="live" aria-selected="false">Live link (updates by itself)</a>
+</nav>
+{% endif %}
+
+{# ---------- one-time download ---------- #}
+<section id="download" class="tabpanel" role="tabpanel" aria-labelledby="tab-download">
+  <form class="surface rows" method="get" action="{{ url_for('export_page') }}" id="exportform" data-need-shop data-download>
+    <input type="hidden" name="download" value="1">
+    <div class="row"><div class="label"><h3>Shops</h3><p><a href="#" data-check-all="1" data-target="#exportform">Select all</a> · <a href="#" data-check-all="0" data-target="#exportform">Clear</a></p></div>
+      <div><p class="flash error formerr" role="alert" hidden></p>
+        {% if not shops %}<p class="muted">No shops connected yet.</p>{% endif %}
+        <div class="checks col">
+        {% for s in visible_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}" checked> {{ s.display_name }} <span class="faint small">{{ s.currency }}</span></label>{% endfor %}
+        {% for s in hidden_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}"> {{ s.display_name }} <span class="tag">Hidden</span></label>{% endfor %}
+        </div></div></div>
+    <div class="row"><div class="label"><h3>Dates</h3></div>
+      <div><div class="inline-fields">
+          <label>From <input type="date" name="from" value="{{ default_from }}"></label>
+          <label>To <input type="date" name="to" value="{{ default_to }}"></label></div>
+        {% if months %}<p class="help" style="margin-top:12px">Or whole months (dates above are then ignored):</p>
+        <div class="checks">{% for m, label in months %}<label class="check"><input type="checkbox" name="month" value="{{ m }}"> {{ label }}</label>{% endfor %}</div>{% endif %}
+      </div></div>
+    <div class="row"><div class="label"><h3>One row per</h3></div><div>{{ rows_per() }}</div></div>
+    <div class="row"><div class="label"><h3>Amounts</h3></div><div>{{ amounts() }}</div></div>
+    <div class="actions-row">
+      <button class="btn primary" data-busy="Preparing…">Download Excel file</button>
+      <a class="btn link" href="{{ url_for('download') }}">Full workbook (all history)</a>
+      <span class="help" style="margin:0 0 0 auto">A one-time copy — download again to see new sales.</span>
+    </div>
+  </form>
+</section>
+
+{# ---------- live link ---------- #}
+{% if not is_member() %}
+<section id="live" class="tabpanel" role="tabpanel" aria-labelledby="tab-live">
+  <form class="surface rows" method="post" action="{{ url_for('live_new') }}" id="liveform" data-need-shop data-download>
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <div class="row"><div class="label"><h3>Shops</h3></div>
+      <div><p class="flash error formerr" role="alert" hidden></p>
+        <div class="checks col">
+        {% for s in visible_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}" checked> {{ s.display_name }}</label>{% endfor %}
+        {% for s in hidden_shops %}<label class="check"><input type="checkbox" name="shop" value="{{ s.id }}" disabled> {{ s.display_name }} <span class="tag">Hidden</span></label>{% endfor %}
+        </div>
+        <p class="help">Keep all ticked and shops you connect later are added to the sheet by themselves.</p>
+        {% if hidden_shops %}<p class="help">Hidden shops can't be added to a live link. <a href="{{ url_for('accounts') }}">Show them</a> first.</p>{% endif %}
+      </div></div>
+    <div class="row"><div class="label"><h3>Dates</h3><p>Moves forward by itself.</p></div>
+      <div><select name="range" aria-label="Dates">{% for k, v in ranges.items() %}<option value="{{ k }}" {{ 'selected' if k == 'this_month' }}>{{ v }}</option>{% endfor %}</select></div></div>
+    <div class="row"><div class="label"><h3>One row per</h3></div><div>{{ rows_per() }}</div></div>
+    <div class="row"><div class="label"><h3>Amounts</h3></div><div>{{ amounts() }}</div></div>
+    <div class="row"><div class="label"><h3>Name</h3><p>Only for your list below.</p></div>
+      <div><input name="name" value="Daily sales" maxlength="80" aria-label="Name" style="width:280px"></div></div>
+    <div class="actions-row">
+      <button class="btn primary" data-busy="Preparing…">Download live Excel file</button>
+      <span class="help" style="margin:0 0 0 auto">Square Point of Sale (POS) - Live.iqy</span>
+    </div>
+  </form>
+
+  <div class="surface block">
+    <div class="block-head"><h2>Set up Excel once</h2><span class="hint">After downloading the live file</span></div>
+    <div class="block-body">
+      <div class="grid3" style="gap:24px">
+        <div>
+          <h3 style="margin-bottom:6px">Mac</h3>
+          <ol style="margin:0;padding-left:20px;line-height:1.8">
+            <li>Don't double-click the <em>.iqy</em> file (it opens an empty sheet). Open a <strong>new blank workbook</strong> in Excel.</li>
+            <li>Top menu bar: <strong>Data → Get Data (Power Query) → Run Web Query…</strong>, choose the <em>.iqy</em> file in Downloads → <strong>Get Data</strong> → <strong>=$A$1</strong> → OK.</li>
+            <li>Click a cell in the table → <strong>Data → Get Data (Power Query) → Data Range Properties</strong>.</li>
+            <li>Tick <strong>Refresh data when opening the file</strong> → OK. (Excel for Mac updates each time you open the file; it has no every-minute option.)</li>
+          </ol>
+        </div>
+        <div>
+          <h3 style="margin-bottom:6px">Windows</h3>
+          <ol style="margin:0;padding-left:20px;line-height:1.8">
+            <li>Double-click the <em>.iqy</em> file — it opens in Excel with your table.</li>
+            <li>If Excel asks, press <strong>Enable</strong> to allow the connection.</li>
+            <li>Right-click a cell in the table → <strong>Data Range Properties</strong>.</li>
+            <li>Tick <strong>Refresh every 1 minutes</strong> and <strong>Refresh data when opening the file</strong> → OK.</li>
+          </ol>
+        </div>
+        <div>
+          <h3 style="margin-bottom:6px">Then, on both</h3>
+          <ol style="margin:0;padding-left:20px;line-height:1.8">
+            <li><strong>Save</strong> the file (Cmd/Ctrl + S) as an <strong>Excel Workbook (.xlsx)</strong>, e.g. in Documents — the setting only sticks once saved.</li>
+            <li>From now on just open that file: it fetches the newest sales by itself (internet needed).</li>
+          </ol>
+        </div>
+      </div>
+      <p class="help" style="margin-top:12px"><span class="warn">Keep the file private:</span> anyone who has it can see these sales totals (not your Square account). If it's shared by mistake, switch the link off below.</p>
+    </div>
+  </div>
+
+  {% if links %}
+  <section class="surface block" aria-labelledby="links-h">
+    <div class="block-head"><h2 id="links-h">Your live links</h2></div>
+    <div class="tablewrap"><table class="stack">
+    <thead><tr><th scope="col">Name</th><th scope="col">Shops</th><th scope="col">Rows</th><th scope="col">Dates</th><th scope="col">Amounts</th><th scope="col">Last refreshed by Excel</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>
+    {% for l in links %}
+    <tr><td class="first strong">{{ l.name }}<span class="sub2">Created {{ l.created_at|local }}</span></td><td data-label="Shops" class="wrap">{{ l.shops }}</td><td data-label="Rows">{{ l.period }}</td><td data-label="Dates" class="wrap">{{ l.range }}</td><td data-label="Amounts">{{ l.refunds }}</td>
+    <td data-label="Last refreshed by Excel">{{ l.last_used_at|local }}</td>
+    <td data-label="" class="n"><form method="post" action="{{ url_for('live_stop', link_id=l.id) }}" class="inline" data-confirm="Switch off “{{ l.name }}”? Excel files using this link will stop updating.">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><button class="btn sm danger">Switch off</button></form></td></tr>
+    {% endfor %}
+    </tbody></table></div>
+  </section>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav, table %}{% block title %}Expenses{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Expenses</h1></div>
+<p class="sub">You are signed in as <strong>{{ ROLE_NAMES[role] }}</strong>.{% if role != 'owner' %} {{ ROLE_HELP[role] }}{% if u.payroll_access %} {{ EXTRA_HELP.payroll }}{% endif %}{% if u.partner_access %} {{ EXTRA_HELP.partner }}{% endif %}{% endif %}</p>
+{{ nav(role) }}
+{% if role == 'owner' and not all_branches %}<div class="surface empty">First add your companies and branches. <a href="{{ url_for('expenses.setup') }}">Expense setup</a></div>{% endif %}
+{% if lists.returned %}<section class="surface block"><div class="block-head"><h2>Returned to you for correction</h2></div>{{ table(lists.returned, fmt) }}</section>{% endif %}
+{% if role in ('owner', 'accountant') %}<section class="surface block"><div class="block-head"><h2>Waiting for your review</h2></div>{{ table(lists.to_review, fmt) }}</section>{% endif %}
+{% if lists.advances %}<section class="surface block"><div class="block-head"><h2>Advances not settled yet</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Advance</th><th scope="col">Employee</th><th scope="col" class="n">Given</th><th scope="col" class="n">Left</th></tr></thead><tbody>
+{% for a in lists.advances %}<tr><td class="first"><a href="{{ url_for('expenses.advances_page') }}#adv-{{ a.a.id }}">{{ a.a.ref }}</a></td><td data-label="Employee">{{ a.a.employee_name }}</td><td class="n" data-label="Given">{{ fmt(a.given) }}</td><td class="n" data-label="Left">{{ fmt(a.balance) }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+{% if lists.reimburse %}<section class="surface block"><div class="block-head"><h2>Owed to employees (paid with their own money)</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Expense</th><th scope="col">Employee</th><th scope="col" class="n">Owed</th></tr></thead><tbody>
+{% for r in lists.reimburse %}<tr><td class="first"><a href="{{ url_for('expenses.detail', expense_id=r.e.id) }}">{{ r.e.ref }}</a></td><td data-label="Employee">{{ r.e.employee_name }}</td><td class="n" data-label="Owed">{{ fmt(r.owed) }}</td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+{% if role == 'owner' %}<section class="surface block"><div class="block-head"><h2>Overdue (waiting more than 3 days)</h2></div>{{ table(lists.overdue, fmt) }}</section>{% endif %}
+{% if lists.recurring_issues %}<section class="surface block"><div class="block-head"><h2>Recurring expenses that could not be made</h2></div><div style="padding:14px">
+{% for i in lists.recurring_issues %}<div>{{ i.name }} · due {{ i.due_date }}: {{ i.reason }}</div>{% endfor %}<p><a href="{{ url_for('expenses.recurring_page') }}">Follow up</a></p></div></section>{% endif %}
+{% if lists.drafts %}<section class="surface block"><div class="block-head"><h2>Your drafts</h2></div>{{ table(lists.drafts, fmt) }}</section>{% endif %}
+<section class="surface block"><div class="block-head"><h2>{{ 'Your recent expenses' if role in ('manager', 'staff') else 'Recent expenses' }}</h2></div>{{ table(recent, fmt) }}</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{
+  "name": "Square Point of Sale (POS)",
+  "short_name": "POS Sales",
+  "description": "Daily cash and card sales from your Square shops",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#13232d",
+  "theme_color": "#13232d",
+  "icons": [
+    {"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

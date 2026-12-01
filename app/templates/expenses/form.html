@@ -1,0 +1,44 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}{{ e.ref if e else 'New expense' }}{% endblock %}
+{% block body %}
+<div class="page-head"><h1>{{ 'Correct ' ~ e.ref if e else 'New expense' }}</h1></div>
+{{ nav(role) }}
+{% if e and e.status == 'needs_correction' %}<div class="flash info" role="status"><span>ℹ</span><span>This expense was returned. Fix what the reviewer asked for, then send it again. It keeps its reference {{ e.ref }}.</span></div>{% endif %}
+{% if dups %}<div class="surface" style="padding:14px;margin-bottom:12px"><strong>Possible duplicates:</strong>
+  {% for d in dups[0] %}<a href="{{ url_for('expenses.detail', expense_id=d.id) }}" target="_blank" rel="noopener">{{ d.ref }}</a> ({{ d.expense_date }}, {{ d.supplier }}, {{ fmt(d.amount_fils) }}){{ ', ' if not loop.last }}{% endfor %}
+  {% if dups[1] %}<p>A similar expense already exists in a record you don't have access to. If you are sure this is a different expense, tick the box below; the reviewer will check it.</p>{% endif %}</div>{% endif %}
+<form class="surface rows" method="post" enctype="multipart/form-data" action="{{ url_for('expenses.edit', expense_id=e.id) if e else url_for('expenses.new') }}">
+  <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+  {% if not e %}<input type="hidden" name="submit_token" value="{{ v.submit_token }}">{% endif %}
+  <div class="row"><div class="label"><h3>Date</h3></div><div><input type="date" name="expense_date" value="{{ v.expense_date }}" required></div></div>
+  <div class="row"><div class="label"><h3>Amount ({{ cur }})</h3><p>Total on the invoice, including VAT.</p></div><div>
+    <div class="inline-fields"><input name="amount" inputmode="decimal" value="{{ v.amount or '' }}" required aria-label="Amount" style="width:160px">
+      <label>VAT <select name="vat_treatment">{% for k, t in VAT_TREATMENTS.items() %}<option value="{{ k }}" {{ 'selected' if (v.vat_treatment or 'standard') == k }}>{{ t }}</option>{% endfor %}</select></label>
+      <label>VAT on the invoice <input name="vat" inputmode="decimal" value="{{ v.vat or '' }}" placeholder="leave empty to estimate" style="width:170px"></label></div>
+      <p class="help">If you leave the VAT empty on a standard-rated purchase, it is estimated at {{ vat_rate|round(2) }}% until the accountant records the VAT on the invoice.</p></div></div>
+  <div class="row"><div class="label"><h3>Company</h3><p>The company that pays the invoice.</p></div><div><select name="company_id" required>
+    <option value="">Choose…</option>{% for c in companies %}<option value="{{ c.id }}" {{ 'selected' if v.company_id|string == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div></div>
+  <div class="row"><div class="label"><h3>Branch</h3><p>Tick more than one to share the cost. It is entered once and split between them.</p></div><div>
+    <div class="checks col">{% for b in branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in v.branch or (branches|length == 1) }}> {{ b.company_name }} · {{ b.name }}
+      <input name="share_{{ b.id }}" value="{{ v['share_' ~ b.id] or '' }}" inputmode="decimal" placeholder="share" aria-label="Share for {{ b.name }}" style="width:90px;margin-left:8px"></label>{% endfor %}</div>
+    <label style="margin-top:8px">Split <select name="split_method">{% for k, t in SPLITS.items() %}<option value="{{ k }}" {{ 'selected' if v.split_method == k }}>{{ t }}</option>{% endfor %}</select></label>
+    <p class="help">For percentages, type each branch's % (they must add up to 100). For fixed amounts, type each branch's amount (they must add up to the total). Leave the share boxes empty for equal shares.</p></div></div>
+  <div class="row"><div class="label"><h3>Category</h3></div><div><select name="category_id" required>
+    <option value="">Choose…</option>{% for c in categories %}<option value="{{ c.id }}" {{ 'selected' if v.category_id|string == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div></div>
+  <div class="row"><div class="label"><h3>Supplier or beneficiary</h3></div><div><input name="supplier" value="{{ v.supplier or '' }}" required maxlength="200" style="width:min(100%,340px)"></div></div>
+  <div class="row"><div class="label"><h3>Payment method</h3></div><div><select name="payment_method">{% for k, t in PAYMENT_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if v.payment_method == k }}>{{ t }}</option>{% endfor %}</select></div></div>
+  <div class="row"><div class="label"><h3>Who paid</h3><p>Separate from the payment method.</p></div><div class="inline-fields">
+    <select name="funded_by">{% for k, t in FUNDED_BY.items() %}<option value="{{ k }}" {{ 'selected' if v.funded_by == k }}>{{ t }}</option>{% endfor %}</select>
+    <label>Employee (for an advance or personal funds) <input name="employee_name" value="{{ v.employee_name or '' }}" maxlength="120"></label>
+    <label>Paid from advance <select name="advance_id"><option value="">—</option>{% for a in open_advances %}<option value="{{ a.a.id }}" {{ 'selected' if v.advance_id|string == a.a.id|string }}>{{ a.a.ref }} · {{ a.a.employee_name }} · {{ fmt(a.balance) }} left</option>{% endfor %}</select></label></div></div>
+  <div class="row"><div class="label"><h3>Description</h3></div><div><textarea name="description" required maxlength="1000" rows="2" style="width:100%">{{ v.description or '' }}</textarea></div></div>
+  <div class="row"><div class="label"><h3>Notes</h3><p>Optional.</p></div><div><textarea name="notes" maxlength="2000" rows="2" style="width:100%">{{ v.notes or '' }}</textarea></div></div>
+  <div class="row"><div class="label"><h3>Invoice or receipt</h3><p>PDF or photo, up to 10 MB. {% if e %}Uploading a new file keeps the old one in the history.{% endif %}</p></div><div>
+    <input type="file" name="receipt" accept="application/pdf,image/*">
+    <label class="check"><input type="checkbox" name="no_receipt" value="1" {{ 'checked' if v.no_receipt }}> No receipt available (only the owner can approve this)</label>
+    <input name="exception_reason" value="{{ v.exception_reason or '' }}" placeholder="Why there is no receipt" maxlength="1000" style="width:min(100%,420px)"></div></div>
+  {% if dups %}<div class="row"><div class="label"><h3>Duplicate check</h3></div><div><label class="check"><input type="checkbox" name="confirm_not_duplicate" value="1"> This is not a duplicate (the reviewer will see this note)</label></div></div>{% endif %}
+  {% if e %}<div class="row"><div class="label"><h3>What you changed</h3><p>Shown to the reviewer.{% if e.status == 'needs_correction' %} Needed to send it again.{% endif %}</p></div><div><input name="change_note" maxlength="500" value="{{ v.change_note or '' }}" style="width:min(100%,420px)"{% if e.status == 'needs_correction' %} required minlength="8"{% endif %}></div></div>{% endif %}
+  <div class="actions-row"><button class="btn primary" name="action" value="submit" data-busy="Sending…">{{ 'Send again for review' if e and e.status == 'needs_correction' else 'Submit for review' }}</button>
+    <button class="btn" name="action" value="draft">Save as draft</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% from "expenses/_charts.html" import columns, pairs %}{% block title %}Expense reports{% endblock %}
+{% macro bars(d, label) %}{% set top = (d.values()|max) if d else 1 %}
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">{{ label }}</th><th scope="col" class="n">Approved ({{ cur }})</th><th scope="col"><span class="visually-hidden">Chart</span></th></tr></thead><tbody>
+{% for k, v in d.items() %}<tr><td class="first">{{ k if k is string else k|join(' · ') }}</td><td class="n" data-label="Approved">{{ fmt(v) }}</td>
+<td data-label="" style="width:40%"><div style="background:var(--accent,#1f6feb);height:10px;border-radius:5px;width:{{ (100 * v / top)|round(1) if top else 0 }}%"></div></td></tr>{% else %}<tr><td colspan="3" class="empty">No approved expenses in this period.</td></tr>{% endfor %}
+</tbody></table></div>{% endmacro %}
+{% block body %}
+<div class="page-head"><h1>Expense reports</h1></div>
+{{ nav(role) }}
+<p class="sub">Only approved expenses. A shared invoice counts once for the whole group; each branch shows only its own share.</p>
+<form class="surface" method="get" style="padding:14px">
+  <div class="inline-fields" style="gap:12px;align-items:end">
+    <label>From <input type="date" name="from" value="{{ rep.from }}"></label>
+    <label>To <input type="date" name="to" value="{{ rep.to }}"></label>
+    <label>Group by <select name="group">{% for k, t in [('day','Day'),('week','Week'),('month','Month'),('year','Year')] %}<option value="{{ k }}" {{ 'selected' if rep.group == k }}>{{ t }}</option>{% endfor %}</select></label>
+    <button class="btn primary sm">Show</button>
+    <a class="btn sm" href="?q=today">Today</a><a class="btn sm" href="?q=week">This week</a><a class="btn sm" href="?">This month</a><a class="btn sm" href="?q=year">This year</a>
+  </div>
+  <details style="margin-top:10px"{% if sel_branches or sel_companies %} open{% endif %}><summary>Companies and branches (none ticked = all)</summary>
+    <div class="checks" style="margin-top:8px">{% for c in companies %}<label class="check"><input type="checkbox" name="company" value="{{ c.id }}" {{ 'checked' if c.id in sel_companies }}> {{ c.name }}</label>{% endfor %}</div>
+    <div class="checks" style="margin-top:8px">{% for b in report_branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in sel_branches }}> {{ b.company_name }} · {{ b.name }}</label>{% endfor %}</div>
+  </details>
+</form>
+<div class="kpis" style="margin:14px 0">
+  <div class="kpi surface" style="padding:14px"><div class="muted">Approved expenses</div><div style="font-size:24px;font-weight:600" id="total">{{ cur }} {{ fmt(rep.total) }}</div><div class="muted">{{ rep.count }} expense(s), {{ rep.from }} to {{ rep.to }}</div></div>
+  <div class="kpi surface" style="padding:14px"><div class="muted">Previous period ({{ rep.previous_from }} to {{ rep.previous_to }})</div><div style="font-size:24px;font-weight:600">{{ cur }} {{ fmt(rep.previous) }}</div>
+    <div class="muted">{% if rep.previous %}{{ '%+.1f'|format(100 * (rep.total - rep.previous) / rep.previous) }}%{% else %}no expenses before{% endif %}</div></div>
+</div>
+<section class="surface block" style="padding:14px"><div class="block-head"><h2>This period vs previous period</h2></div>{{ pairs([('Total', rep.total, rep.previous)], fmt, cur, rep.from ~ ' to ' ~ rep.to, rep.previous_from ~ ' to ' ~ rep.previous_to) }}</section>
+<p class="muted">VAT included: {{ cur }} {{ fmt(rep.vat) }}{% if rep.vat_estimated %} (of which {{ fmt(rep.vat_estimated) }} estimated, not yet checked on the invoice){% endif %}{% if rep.adjustments %} · includes adjustments to closed months: {{ cur }} {{ fmt(rep.adjustment_total) }}{% endif %}</p>
+<p><a class="btn" href="{{ url_for('expenses.reports_excel') }}?{{ request.query_string.decode() }}">Download Excel</a> <a class="btn" href="{{ url_for('expenses.reports_pdf') }}?{{ request.query_string.decode() }}">Download PDF</a></p>
+<section class="surface block"><div class="block-head"><h2>By branch</h2></div>{{ bars(rep.by_branch, 'Branch') }}</section>
+<section class="surface block"><div class="block-head"><h2>By company</h2></div>{{ bars(rep.by_company, 'Company') }}</section>
+<section class="surface block"><div class="block-head"><h2>By {{ rep.group }}</h2></div>{{ columns(rep.by_period, fmt, cur, 'By ' ~ rep.group) }}{{ bars(rep.by_period, 'Period') }}</section>
+<section class="surface block"><div class="block-head"><h2>By category</h2></div>{{ bars(rep.by_category, 'Category') }}</section>
+<section class="surface block"><div class="block-head"><h2>Transactions</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Branch</th><th scope="col">Supplier</th><th scope="col" class="n">Invoice</th><th scope="col" class="n">Branch share</th></tr></thead><tbody>
+{% for r in rep.rows %}<tr><td class="first"><a href="{{ url_for('expenses.detail', expense_id=r.id) }}">{{ r.ref }}</a></td><td data-label="Date">{{ r.expense_date }}</td><td data-label="Branch">{{ r.company_name }} · {{ r.branch_name }}</td>
+<td data-label="Supplier" class="wrap">{{ r.supplier }}</td><td data-label="Invoice" class="n">{{ fmt(r.invoice_fils) if r.invoice_fils is not none else "shared (your branches only)" }}</td><td data-label="Share" class="n">{{ fmt(r.amount_fils) }}</td></tr>{% endfor %}
+{% for j in rep.adjustments %}<tr><td class="first">{{ j.ref }}</td><td data-label="Date">{{ j.adj_date }}</td><td data-label="Branch">{{ j.company_name }} · {{ j.branch_name }}</td><td data-label="Reason" class="wrap">Adjustment: {{ j.reason }} ({{ j.authorized_email }})</td><td></td><td data-label="Amount" class="n">{{ fmt(j.amount_fils) }}</td></tr>{% endfor %}
+{% if not rep.rows and not rep.adjustments %}<tr><td colspan="6" class="empty">Nothing yet.</td></tr>{% endif %}
+</tbody></table></div></section>
+{% endblock %}

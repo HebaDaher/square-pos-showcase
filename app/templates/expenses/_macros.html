@@ -1,0 +1,29 @@
+{% macro badge(s) %}<span class="st {{ {'approved':'ok','rejected':'bad','needs_correction':'warn','pending':'live','draft':'off','discarded':'off'}.get(s, '') }}">{{ s|exp_status }}</span>{% endmacro %}
+{% macro nav(role) %}<nav class="row" aria-label="Expenses" style="gap:8px;flex-wrap:wrap;margin-bottom:14px">
+  <a class="btn sm" href="{{ url_for('expenses.home') }}">My work</a>
+  <a class="btn sm primary" href="{{ url_for('expenses.new') }}">+ New expense</a>
+  <a class="btn sm" href="{{ url_for('expenses.all_expenses') }}">All expenses</a>
+  <a class="btn sm" href="{{ url_for('expenses.recurring_page') }}">Recurring</a>
+  {% if role in ('owner', 'accountant') %}<a class="btn sm" href="{{ url_for('expenses.reports') }}">Reports</a>
+  <a class="btn sm" href="{{ url_for('expenses.advances_page') }}">Advances</a>
+  <a class="btn sm" href="{{ url_for('expenses.periods') }}">Month-end</a>{% endif %}
+  {% if role == 'owner' or g.user.partner_access %}<a class="btn sm" href="{{ url_for('expenses.partners') }}">Partners</a>{% endif %}
+  {% if role == 'owner' %}<a class="btn sm" href="{{ url_for('expenses.overview') }}">Sales vs expenses</a>{% endif %}
+  {% if role == 'owner' %}<a class="btn sm" href="{{ url_for('expenses.people') }}">People</a>
+  <a class="btn sm" href="{{ url_for('expenses.setup') }}">Setup</a>
+  <a class="btn sm" href="{{ url_for('expenses.history_page') }}">History</a>{% endif %}
+</nav>{% endmacro %}
+{% macro table(rows, fmt, all_branches=None) %}{% if rows %}<div class="tablewrap"><table class="stack">
+<thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Supplier</th><th scope="col" class="n">Amount</th><th scope="col">Status</th><th scope="col">Entered by</th></tr></thead>
+<tbody>{% for e in rows %}<tr>
+<td class="first"><a href="{{ url_for('expenses.detail', expense_id=e.id) }}">{{ e.ref }}</a></td>
+<td data-label="Date">{{ e.expense_date }}</td><td data-label="Supplier" class="wrap">{{ e.supplier }}</td>
+<td data-label="Amount" class="n">{{ e.currency }} {{ fmt(e.shown_fils if e.shown_fils is defined else e.amount_fils) }}{% if e.partial %} <span class="tag">your share</span>{% endif %}</td><td data-label="Status">{{ badge(e.status) }}</td>
+<td data-label="Entered by" class="muted">{{ e.submitted_email }}</td></tr>{% endfor %}</tbody></table></div>
+{% else %}<div class="empty">Nothing here.</div>{% endif %}{% endmacro %}
+{% macro pager(page, pages, total_rows) %}{% if pages > 1 %}<nav class="inline-fields" aria-label="Pages" style="gap:8px;padding:12px 14px">
+  {% set args = request.args.to_dict() %}
+  {% if page > 1 %}{% set _ = args.update({'page': page - 1}) %}<a class="btn sm" href="?{{ args|urlencode }}">Newer</a>{% endif %}
+  <span class="muted">Page {{ page }} of {{ pages }} · {{ total_rows }} records</span>
+  {% if page < pages %}{% set _ = args.update({'page': page + 1}) %}<a class="btn sm" href="?{{ args|urlencode }}">Older</a>{% endif %}
+</nav>{% endif %}{% endmacro %}

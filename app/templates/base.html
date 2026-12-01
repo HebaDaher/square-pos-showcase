@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Dashboard{% endblock %} · Square Point of Sale (POS)</title>
+<link rel="preload" href="{{ url_for('static', filename='fonts/inter-Regular.woff') }}" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+<link rel="icon" href="{{ url_for('static', filename='icons/favicon.svg') }}" type="image/svg+xml">
+<link rel="icon" href="{{ url_for('static', filename='icons/favicon-32.png') }}" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+<link rel="manifest" href="{{ url_for('static', filename='manifest.webmanifest') }}">
+<meta name="theme-color" content="#13232d">
+<meta name="apple-mobile-web-app-title" content="POS Sales">
+<meta name="application-name" content="POS Sales">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+{% macro flashes() %}{% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}<div aria-live="polite">{% for cat, m in msgs %}
+  <div class="flash {{ cat }}" role="{{ 'alert' if cat == 'error' else 'status' }}"><span aria-hidden="true">{{ '⚠' if cat == 'error' else ('✓' if cat == 'success' else 'ℹ') }}</span><span>{{ m }}</span></div>{% endfor %}</div>{% endif %}{% endwith %}{% endmacro %}
+{% if g.user %}
+{% set ep = request.endpoint %}
+{% set owner_view = not is_member() %}
+{% set sections = [
+  {'label': 'Dashboard', 'url': url_for('dashboard'), 'eps': ('dashboard', 'review'), 'show': sales_allowed(), 'subs': [
+      ('Overview', url_for('dashboard') ~ '#overview'), ('Shops', url_for('dashboard') ~ '#shops'),
+      ('Needs review', url_for('review'))]},
+  {'label': 'Excel', 'url': url_for('export_page'), 'eps': ('export_page',), 'show': sales_allowed(), 'subs':
+      ([('Download a file', url_for('export_page') ~ '#download'), ('Live link', url_for('export_page') ~ '#live')]
+       + ([('OneDrive monthly file', url_for('account') ~ '#onedrive')] if onedrive_available() else [])) if owner_view else []},
+  {'label': 'Expenses', 'url': url_for('expenses.home') if expense_role() else '', 'eps': ('expenses.home', 'expenses.all_expenses', 'expenses.new', 'expenses.edit', 'expenses.detail', 'expenses.reports', 'expenses.setup', 'expenses.people', 'expenses.history_page', 'expenses.advances_page', 'expenses.periods', 'expenses.partners', 'expenses.recurring_page', 'expenses.overview'),
+   'show': expense_role() is not none, 'subs': []},
+  {'label': 'Square accounts', 'url': url_for('accounts'), 'eps': ('accounts',), 'show': owner_view, 'subs': [
+      ('Connected accounts', url_for('accounts')), ('Shop order', url_for('accounts') ~ '#order')]},
+  {'label': 'Team', 'url': url_for('team'), 'eps': ('team',), 'show': owner_view, 'subs': []},
+  {'label': 'Settings', 'url': url_for('settings'), 'eps': ('settings', 'site_status', 'activity'), 'show': owner_view, 'subs': [
+      ('Collection times', url_for('settings') ~ '#collection'), ('Card payments', url_for('settings') ~ '#payments'),
+      ('Business day', url_for('settings') ~ '#business-day'), ('Currencies', url_for('settings') ~ '#currencies'),
+      ('System status', url_for('site_status')), ('Activity log', url_for('activity'))]},
+  {'label': 'My account', 'url': url_for('account'), 'eps': ('account', 'mfa_start', 'mfa_setup'), 'show': true, 'subs':
+      ([('OneDrive', url_for('account') ~ '#onedrive')] if owner_view and onedrive_available() else [])
+      + [('Email', url_for('account') ~ '#email'), ('2-step verification', url_for('account') ~ '#twostep'), ('Password', url_for('account') ~ '#password'), ('Logged-in devices', url_for('account') ~ '#devices'), ('Delete account', url_for('account') ~ '#delete')]},
+] %}
+<div class="shell">
+  <aside class="side" id="side">
+    <div class="side-top">
+      <button class="menu-toggle" type="button" aria-controls="menu" aria-expanded="false"><span class="burger" aria-hidden="true"></span><span class="visually-hidden">Menu</span></button>
+      <a class="brand" href="{{ url_for('dashboard') }}"><img class="brand-mark" src="{{ url_for('static', filename='icons/favicon.svg') }}" alt="" width="28" height="28"><span>Square Point of Sale <span class="brand-sub">(POS)</span></span></a>
+    </div>
+    <nav class="menu" id="menu" aria-label="Main">
+      {% for sec in sections if sec.show %}
+      {% set on = ep in sec.eps %}
+      <div class="sec{{ ' is-open' if on }}">
+        <a class="sec-link" href="{{ sec.url }}"{% if on %} aria-current="page"{% endif %}>{{ sec.label }}</a>
+        {% if on and sec.subs %}
+        <ul class="subnav">
+          {% for label, url in sec.subs %}<li><a href="{{ url }}" data-sub>{{ label }}</a></li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </nav>
+    <form class="side-foot" method="post" action="{{ url_for('logout') }}">
+      <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+      <div class="who" title="{{ g.user.email }}">{{ g.user.email }}</div>
+      <button>Log out</button>
+    </form>
+  </aside>
+  <main class="content" id="main" tabindex="-1">
+{% else %}
+<header class="plain-top">
+  <a class="brand" href="{{ url_for('dashboard') }}"><img class="brand-mark" src="{{ url_for('static', filename='icons/favicon.svg') }}" alt="" width="28" height="28">Square Point of Sale (POS)</a>
+  <nav class="row" aria-label="Account">
+    <a href="{{ url_for('login') }}" class="btn link"{% if request.endpoint=='login' %} aria-current="page"{% endif %}>Log in</a>
+    <a href="{{ url_for('signup') }}" class="btn primary sm"{% if request.endpoint=='signup' %} aria-current="page"{% endif %}>Create account</a>
+  </nav>
+</header>
+<main class="plain-main" id="main" tabindex="-1">
+{% endif %}
+  {{ flashes() }}
+  {% block body %}{% endblock %}
+  <footer class="content-foot"><a href="{{ url_for('privacy') }}">Privacy</a></footer>
+</main>
+{% if g.user %}</div>{% endif %}
+{% block scripts %}{% endblock %}
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body></html>

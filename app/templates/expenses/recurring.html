@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% from "expenses/_macros.html" import nav %}{% block title %}Recurring expenses{% endblock %}
+{% block body %}
+<div class="page-head"><h1>Recurring expenses</h1></div>
+{{ nav(role) }}
+<p class="sub">Rent, salaries and other repeating costs. On each due date a draft is made for you; attach the invoice and submit it. It is entered once per period, never twice.</p>
+{% if issues %}<section class="surface block" aria-labelledby="ri-h"><div class="block-head"><h2 id="ri-h">Could not be made: needs follow-up</h2></div>
+<div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Recurring expense</th><th scope="col">Due</th><th scope="col">Why</th><th scope="col">Tries</th><th scope="col"></th></tr></thead><tbody>
+{% for i in issues %}<tr><td class="first">{{ i.name }}</td><td data-label="Due">{{ i.due_date }}</td><td data-label="Why" class="wrap">{{ i.reason }}</td><td data-label="Tries">{{ i.attempts }}</td>
+<td data-label=""><form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="retry"><input type="hidden" name="id" value="{{ i.id }}"><button class="btn sm">Retry</button></form></td></tr>{% endfor %}
+</tbody></table></div></section>{% endif %}
+<section class="surface block"><div class="tablewrap"><table class="stack"><thead><tr><th scope="col">Name</th><th scope="col">How often</th><th scope="col">Next</th><th scope="col"></th></tr></thead><tbody>
+{% for r in items %}<tr><td class="first">{{ r.name }}</td><td data-label="How often">{{ FREQ[r.frequency] }}</td><td data-label="Next">{{ r.next_date if r.active else 'stopped' }}</td>
+<td data-label="">{% if r.active %}<form method="post" class="inline"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="stop"><input type="hidden" name="id" value="{{ r.id }}"><button class="btn sm">Stop</button></form>{% endif %}</td></tr>
+{% else %}<tr><td colspan="4" class="empty">None yet.</td></tr>{% endfor %}</tbody></table></div></section>
+<form class="surface rows" method="post" aria-label="New recurring expense"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="what" value="add">
+  <div class="row"><div class="label"><h3>Name</h3></div><div class="inline-fields" style="gap:8px"><input name="name" value="{{ v.name or '' }}" required placeholder="Rent Mall Kiosk">
+    <select name="frequency">{% for k, t in FREQ.items() %}<option value="{{ k }}" {{ 'selected' if v.frequency == k or (not v.frequency and k == 'monthly') }}>{{ t }}</option>{% endfor %}</select>
+    <label>First date <input type="date" name="expense_date" value="{{ v.expense_date }}" required></label></div></div>
+  <div class="row"><div class="label"><h3>Amount ({{ cur }})</h3></div><div class="inline-fields"><input name="amount" inputmode="decimal" value="{{ v.amount or '' }}" required style="width:140px"><label>VAT <input name="vat" value="{{ v.vat or '' }}" style="width:100px"></label></div></div>
+  <div class="row"><div class="label"><h3>Company and branch</h3></div><div><select name="company_id">{% for c in companies %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <div class="checks">{% for b in branches %}<label class="check"><input type="checkbox" name="branch" value="{{ b.id }}" {{ 'checked' if b.id in v.branch or branches|length == 1 }}> {{ b.company_name }} · {{ b.name }}</label>{% endfor %}</div><input type="hidden" name="split_method" value="equal"></div></div>
+  <div class="row"><div class="label"><h3>Category and supplier</h3></div><div class="inline-fields" style="gap:8px"><select name="category_id">{% for c in categories %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select>
+    <input name="supplier" value="{{ v.supplier or '' }}" placeholder="Supplier or landlord" required><select name="payment_method">{% for k, t in PAYMENT_METHODS.items() %}<option value="{{ k }}" {{ 'selected' if v.payment_method == k }}>{{ t }}</option>{% endfor %}</select><input type="hidden" name="funded_by" value="company"></div></div>
+  <div class="row"><div class="label"><h3>Description</h3></div><div><input name="description" value="{{ v.description or '' }}" required style="width:min(100%,420px)"></div></div>
+  <div class="actions-row"><button class="btn primary">Save recurring expense</button></div></form>
+{% endblock %}

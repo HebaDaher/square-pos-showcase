@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% block title %}Log in{% endblock %}
+{% block body %}
+<div class="panel narrow">
+  <h1>Log in</h1>
+  {% if error %}<div class="flash error">{{ error }}</div>{% endif %}
+  {% if unverified %}
+  <form method="post" action="{{ url_for('resend_verification') }}" style="margin-bottom:14px">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="email" value="{{ email }}">
+    <button class="btn">Send the confirmation email again</button></form>
+  {% endif %}
+  <form method="post">
+    <input type="hidden" name="csrf" value="{{ csrf_token() }}">
+    <label>Email <input type="email" name="email" value="{{ email }}" required autocomplete="email" autofocus></label>
+    <label>Password <input type="password" name="password" required autocomplete="current-password"></label>
+    <p><button class="btn primary big wide">Log in</button></p>
+  </form>
+  <p class="small"><a href="{{ url_for('forgot') }}">Forgot your password?</a> · No account yet? <a href="{{ url_for('signup') }}">Create one</a></p>
+</div>
+{% endblock %}
